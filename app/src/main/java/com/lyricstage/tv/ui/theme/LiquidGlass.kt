@@ -1,0 +1,311 @@
+package com.lyricstage.tv.ui.theme
+
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.shadow.Shadow
+
+/**
+ * Shared real-time LayerBackdrop recorded from the underlying scrollable scene.
+ */
+val LocalLiquidBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/**
+ * Ambient color sampled from current artwork / scene for subtle optical color warmth.
+ */
+val LocalAmbientGlassColor = compositionLocalOf { Color(0xFF8FA8C8) }
+
+/**
+ * Distinct physical glass tiers powered by Kyant0/AndroidLiquidGlass AGSL shaders:
+ * - Real-time GraphicsLayer background sampling
+ * - Vibrant color percolation (`vibrancy()`)
+ * - Restrained Gaussian blur so underlying album art & colors remain recognizable
+ * - True AGSL edge lens refraction + chromatic dispersion (`lens()`)
+ * - Asymmetric ambient highlight (`HighlightStyle.Ambient`) instead of flat white borders
+ */
+enum class GlassTier(
+    val blurRadius: Dp,
+    val refractionHeight: Dp,
+    val refractionAmount: Dp,
+    val surfaceVeilAlpha: Float,
+    val ambientBleedAlpha: Float,
+    val specularAlpha: Float,
+    val highlightWidth: Dp,
+    val highlightAlpha: Float,
+    val shadowAlpha: Float,
+    val chromaticAberration: Boolean
+) {
+    /** Tier 1: Top Navigation Bar — crisp floating optical capsule with natural refraction. */
+    NAVIGATION(
+        blurRadius = 11.dp,
+        refractionHeight = 14.dp,
+        refractionAmount = 22.dp,
+        surfaceVeilAlpha = 0.055f,
+        ambientBleedAlpha = 0.045f,
+        specularAlpha = 0.075f,
+        highlightWidth = 0.65.dp,
+        highlightAlpha = 0.42f,
+        shadowAlpha = 0.09f,
+        chromaticAberration = true
+    ),
+
+    /** Tier 2: Bottom Playback Control Dock — Round 1 optical tuning. */
+    DOCK(
+        blurRadius = 8.5.dp,
+        refractionHeight = 20.5.dp,
+        refractionAmount = 34.5.dp,
+        surfaceVeilAlpha = 0.02f,
+        ambientBleedAlpha = 0.035f,
+        specularAlpha = 0.06f,
+        highlightWidth = 0.45.dp,
+        highlightAlpha = 0.34f,
+        shadowAlpha = 0.08f,
+        chromaticAberration = true
+    ),
+
+    /** Tier 2b: Individual optical controls inside the dock or floating overlays. */
+    CONTROL_ORB(
+        blurRadius = 6.dp,
+        refractionHeight = 10.dp,
+        refractionAmount = 16.dp,
+        surfaceVeilAlpha = 0.06f,
+        ambientBleedAlpha = 0.04f,
+        specularAlpha = 0.075f,
+        highlightWidth = 0.65.dp,
+        highlightAlpha = 0.52f,
+        shadowAlpha = 0.06f,
+        chromaticAberration = false
+    ),
+
+    /** Floating lightweight pills, search bar, stage switcher, and modal sheets. */
+    FLOATING_PILL(
+        blurRadius = 12.dp,
+        refractionHeight = 13.dp,
+        refractionAmount = 20.dp,
+        surfaceVeilAlpha = 0.05f,
+        ambientBleedAlpha = 0.045f,
+        specularAlpha = 0.075f,
+        highlightWidth = 0.65.dp,
+        highlightAlpha = 0.40f,
+        shadowAlpha = 0.08f,
+        chromaticAberration = true
+    )
+}
+
+@Composable
+fun LiquidGlassSurface(
+    modifier: Modifier = Modifier,
+    tier: GlassTier = GlassTier.FLOATING_PILL,
+    cornerRadius: Dp = 26.dp,
+    useBackdropBlur: Boolean = true,
+    isFocused: Boolean = false,
+    isPressed: Boolean = false,
+    isSelected: Boolean = false,
+    ambientOverride: Color? = null,
+    focusState: TvLiquidFocusState? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val backdrop = if (useBackdropBlur) LocalLiquidBackdrop.current else null
+    val rawAmbient = ambientOverride ?: LocalAmbientGlassColor.current
+    val ambientColor by animateColorAsState(
+        targetValue = rawAmbient,
+        animationSpec = tween(durationMillis = 850),
+        label = "glassAmbientColor"
+    )
+
+    val focusFactor by animateFloatAsState(
+        targetValue = when {
+            isPressed -> 1.15f
+            isFocused -> 1.0f
+            isSelected -> 0.50f
+            else -> 0.0f
+        },
+        animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMediumLow),
+        label = "glassFocusFactor"
+    )
+
+    val baseShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+
+    val glassModifier = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { focusState?.morphedShape(cornerRadius) ?: baseShape },
+            layerBlock = if (focusState != null) {
+                { focusState.applyToGraphicsLayer(this) }
+            } else {
+                null
+            },
+            effects = {
+                val energy = focusState?.deformationEnergy ?: 0f
+                vibrancy()
+                blur(tier.blurRadius.toPx())
+                lens(
+                    refractionHeight = tier.refractionHeight.toPx() * (1f + energy * 0.16f),
+                    refractionAmount = tier.refractionAmount.toPx() * (1f + energy * 0.20f),
+                    depthEffect = true,
+                    chromaticAberration = tier.chromaticAberration
+                )
+            },
+            highlight = {
+                val energy = focusState?.deformationEnergy ?: 0f
+                Highlight(
+                    width = tier.highlightWidth + (0.25.dp * energy),
+                    blurRadius = 0.8.dp,
+                    alpha = (tier.highlightAlpha + focusFactor * 0.24f + energy * 0.16f).coerceAtMost(0.86f),
+                    style = HighlightStyle.Ambient
+                )
+            },
+            shadow = {
+                val energy = focusState?.deformationEnergy ?: 0f
+                Shadow(
+                    radius = 16.dp + (4.dp * focusFactor),
+                    color = Color.Black.copy(alpha = (tier.shadowAlpha + focusFactor * 0.04f + energy * 0.02f).coerceAtMost(0.18f))
+                )
+            },
+            onDrawSurface = {
+                val energy = focusState?.deformationEnergy ?: 0f
+                // Ultra-light neutral veil so real background colors stay crisp & clean
+                drawRect(Color.White.copy(alpha = tier.surfaceVeilAlpha + focusFactor * 0.05f + energy * 0.025f))
+
+                // Specular highlight tracks directional pull across the curved glass surface
+                val centerFrac = focusState?.highlightCenterFraction() ?: Offset(0.22f, -0.18f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = tier.specularAlpha + focusFactor * 0.045f + energy * 0.05f),
+                            ambientColor.copy(alpha = tier.ambientBleedAlpha),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * centerFrac.x, size.height * centerFrac.y),
+                        radius = maxOf(size.width * 0.68f, size.height * 1.1f)
+                    ),
+                    blendMode = BlendMode.Screen
+                )
+            }
+        )
+    } else {
+        // Graceful fallback for local non-sampled elements (e.g., Hero inner pills) or Android < 12
+        val activeShape = focusState?.morphedShape(cornerRadius) ?: baseShape
+        Modifier
+            .then(
+                if (focusState != null) {
+                    Modifier.graphicsLayer { focusState.applyToGraphicsLayer(this) }
+                } else {
+                    Modifier
+                }
+            )
+            .clip(activeShape)
+            .drawBehind {
+                val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+                val cr = CornerRadius(r, r)
+                val energy = focusState?.deformationEnergy ?: 0f
+                val centerFrac = focusState?.highlightCenterFraction() ?: Offset(0.22f, -0.15f)
+                drawRoundRect(
+                    color = Color(0xFF181B22).copy(alpha = 0.34f + focusFactor * 0.08f),
+                    cornerRadius = cr
+                )
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.10f + focusFactor * 0.06f + energy * 0.05f),
+                            ambientColor.copy(alpha = 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * centerFrac.x, size.height * centerFrac.y),
+                        radius = maxOf(size.width * 0.72f, size.height * 1.1f)
+                    ),
+                    cornerRadius = cr
+                )
+            }
+    }
+
+    Box(
+        modifier = modifier
+            .then(glassModifier)
+            .padding(contentPadding),
+        contentAlignment = contentAlignment,
+        content = content
+    )
+}
+
+@Composable
+fun LiquidGlassButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tier: GlassTier = GlassTier.FLOATING_PILL,
+    cornerRadius: Dp = 999.dp,
+    useBackdropBlur: Boolean = true,
+    isSelected: Boolean = false,
+    ambientOverride: Color? = null,
+    focusScale: Float = 1.045f,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+    content: @Composable BoxScope.(isFocused: Boolean) -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = focusScale
+    )
+
+    LiquidGlassSurface(
+        modifier = modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        ),
+        tier = tier,
+        cornerRadius = cornerRadius,
+        useBackdropBlur = useBackdropBlur,
+        isFocused = isFocused,
+        isPressed = isPressed,
+        isSelected = isSelected,
+        ambientOverride = ambientOverride,
+        focusState = focusState,
+        contentPadding = contentPadding,
+        contentAlignment = Alignment.Center
+    ) {
+        content(isFocused)
+    }
+}
