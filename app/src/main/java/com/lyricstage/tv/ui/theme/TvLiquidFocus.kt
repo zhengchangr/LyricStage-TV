@@ -378,12 +378,12 @@ internal fun DrawScope.drawTvFocusBackdropHalo(
     val liftFactor = 1f - pressProgress * 0.55f
     val rawR = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
 
-    // 1. Soft multi-layered floating elevation shadow underneath
-    val shadowLayers = 3
+    // 1. Soft 2-layer floating elevation shadow underneath (lean fill-rate for TV GPUs)
+    val shadowLayers = 2
     for (i in 1..shadowLayers) {
-        val spread = (3.5.dp.toPx() * i) * p * liftFactor
-        val yOffset = (2.8.dp.toPx() * i) * p * liftFactor
-        val alpha = (0.20f / i) * p * liftFactor
+        val spread = (4.5.dp.toPx() * i) * p * liftFactor
+        val yOffset = (3.5.dp.toPx() * i) * p * liftFactor
+        val alpha = (0.24f / i) * p * liftFactor
         val r = (rawR + spread * 0.65f)
         drawRoundRect(
             color = Color.Black.copy(alpha = alpha),
@@ -531,9 +531,10 @@ fun Modifier.tvFocusVisual(
     cornerRadius: Dp = 16.dp,
     style: TvFocusSurfaceStyle = TvFocusSurfaceStyle.DARK_CARD,
     sheenAlpha: Float = 0.13f,
-    drawRimOverlay: Boolean = true
+    drawRimOverlay: Boolean = true,
+    isFocused: Boolean = state.visualState != TvFocusVisualState.DEFAULT
 ): Modifier = this
-    .zIndex(if (state.focusProgress > 0.05f) 12f * state.focusProgress else 0f)
+    .zIndex(if (isFocused) 12f else 0f)
     .graphicsLayer {
         state.applyToGraphicsLayer(this)
     }

@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -181,14 +182,18 @@ fun HomeScreen(
 
     val scrollState = rememberScrollState()
     val hasContentRequester = contentFocusRequester != FocusRequester.Default
-    val scrollTargetSection = when {
-        heroSlides.isNotEmpty() && scrollState.value < 220 -> 0
-        forYouCards.isNotEmpty() && scrollState.value < 440 -> 1
-        trendingSongs.isNotEmpty() && scrollState.value < 760 -> 2
-        topSongs.isNotEmpty() -> 3
-        heroSlides.isNotEmpty() -> 0
-        forYouCards.isNotEmpty() -> 1
-        else -> 2
+    val scrollTargetSection by remember(heroSlides.size, forYouCards.size, trendingSongs.size, topSongs.size) {
+        derivedStateOf {
+            when {
+                heroSlides.isNotEmpty() && scrollState.value < 220 -> 0
+                forYouCards.isNotEmpty() && scrollState.value < 440 -> 1
+                trendingSongs.isNotEmpty() && scrollState.value < 760 -> 2
+                topSongs.isNotEmpty() -> 3
+                heroSlides.isNotEmpty() -> 0
+                forYouCards.isNotEmpty() -> 1
+                else -> 2
+            }
+        }
     }
 
     Column(
@@ -791,7 +796,7 @@ private fun ForYouEditorialCard(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        card.accent.copy(alpha = 0.14f + focusState.focusProgress * 0.16f),
+                        card.accent.copy(alpha = if (isFocused) 0.28f else 0.14f),
                         Color(0xFF1C1D22)
                     )
                 )
@@ -922,7 +927,8 @@ private fun RegionSegmentChip(
             .background(
                 when {
                     isActive -> Color.White.copy(alpha = if (isFocused) 1.0f else 0.94f)
-                    else -> Color.White.copy(alpha = 0.20f * focusState.focusProgress)
+                    isFocused -> Color.White.copy(alpha = 0.20f)
+                    else -> Color.Transparent
                 }
             )
             .clickable(
@@ -958,7 +964,7 @@ private fun SmallActionPill(
                 sheenAlpha = 0.15f
             )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f + focusState.focusProgress * 0.14f))
+            .background(Color.White.copy(alpha = if (isFocused) 0.22f else 0.08f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

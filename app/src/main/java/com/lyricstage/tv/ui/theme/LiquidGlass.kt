@@ -72,32 +72,32 @@ enum class GlassTier(
     val shadowAlpha: Float,
     val chromaticAberration: Boolean
 ) {
-    /** Tier 1: Top Navigation Bar — crisp floating optical capsule with natural refraction. */
+    /** Tier 1: Top Navigation Bar — crisp floating optical capsule tuned for 60fps TV GPUs. */
     NAVIGATION(
-        blurRadius = 11.dp,
-        refractionHeight = 14.dp,
-        refractionAmount = 22.dp,
+        blurRadius = 8.dp,
+        refractionHeight = 13.dp,
+        refractionAmount = 20.dp,
         surfaceVeilAlpha = 0.055f,
         ambientBleedAlpha = 0.045f,
         specularAlpha = 0.075f,
         highlightWidth = 0.75.dp,
         highlightAlpha = 0.44f,
         shadowAlpha = 0.09f,
-        chromaticAberration = true
+        chromaticAberration = false
     ),
 
-    /** Tier 2: Bottom Playback Control Dock — Round 1 optical tuning. */
+    /** Tier 2: Bottom Playback Control Dock — smooth real-time AGSL glass for TV hardware. */
     DOCK(
-        blurRadius = 8.5.dp,
-        refractionHeight = 20.5.dp,
-        refractionAmount = 34.5.dp,
-        surfaceVeilAlpha = 0.02f,
+        blurRadius = 7.dp,
+        refractionHeight = 18.dp,
+        refractionAmount = 28.dp,
+        surfaceVeilAlpha = 0.025f,
         ambientBleedAlpha = 0.035f,
         specularAlpha = 0.06f,
         highlightWidth = 0.55.dp,
         highlightAlpha = 0.36f,
         shadowAlpha = 0.08f,
-        chromaticAberration = true
+        chromaticAberration = false
     ),
 
     /** Tier 2b: Individual optical controls inside the dock or floating overlays. */
@@ -116,16 +116,16 @@ enum class GlassTier(
 
     /** Floating lightweight pills, search bar, stage switcher, and modal sheets. */
     FLOATING_PILL(
-        blurRadius = 12.dp,
-        refractionHeight = 13.dp,
-        refractionAmount = 20.dp,
+        blurRadius = 8.dp,
+        refractionHeight = 12.dp,
+        refractionAmount = 18.dp,
         surfaceVeilAlpha = 0.05f,
         ambientBleedAlpha = 0.045f,
         specularAlpha = 0.075f,
         highlightWidth = 0.75.dp,
         highlightAlpha = 0.42f,
         shadowAlpha = 0.08f,
-        chromaticAberration = true
+        chromaticAberration = false
     )
 }
 
@@ -152,9 +152,10 @@ fun LiquidGlassSurface(
         label = "glassAmbientColor"
     )
 
-    val animatedFocusFactor by animateFloatAsState(
+    val staticFocusFactor by animateFloatAsState(
         targetValue = when {
-            isPressed -> 1.12f
+            focusState != null -> 0f // driven in draw phase by focusState without recomposition
+            isPressed -> 1.0f
             isFocused -> 1.0f
             isSelected -> 0.45f
             else -> 0.0f
@@ -163,58 +164,58 @@ fun LiquidGlassSurface(
         label = "glassFocusFactor"
     )
 
-    val liveFocusProgress = focusState?.focusProgress ?: animatedFocusFactor.coerceIn(0f, 1f)
-    val livePressProgress = focusState?.pressProgress ?: if (isPressed) 1f else 0f
     val baseShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     val glassModifier = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier
-            .zIndex(if (liveFocusProgress > 0.05f) 12f * liveFocusProgress else 0f)
+            .zIndex(if (isFocused || isPressed) 12f else 0f)
             .drawBackdrop(
                 backdrop = backdrop,
-                shape = { focusState?.morphedShape(cornerRadius) ?: baseShape },
+                shape = { baseShape },
                 layerBlock = if (focusState != null) {
                     { focusState.applyToGraphicsLayer(this) }
                 } else {
                     null
                 },
                 effects = {
-                    val energy = focusState?.deformationEnergy ?: 0f
-                    val focusBoost = liveFocusProgress * 0.12f
+                    // Constant per-tier AGSL RenderEffect so the GPU shader is cached at 60fps
                     vibrancy()
                     blur(tier.blurRadius.toPx())
                     lens(
-                        refractionHeight = tier.refractionHeight.toPx() * (1f + focusBoost + energy * 0.18f),
-                        refractionAmount = tier.refractionAmount.toPx() * (1f + focusBoost + energy * 0.22f),
+                        refractionHeight = tier.refractionHeight.toPx(),
+                        refractionAmount = tier.refractionAmount.toPx(),
                         depthEffect = true,
                         chromaticAberration = tier.chromaticAberration
                     )
                 },
                 highlight = {
-                    val energy = focusState?.deformationEnergy ?: 0f
+                    val fp = focusState?.focusProgress ?: staticFocusFactor
                     Highlight(
-                        width = tier.highlightWidth + (0.85.dp * liveFocusProgress) + (0.30.dp * energy),
-                        blurRadius = 1.0.dp,
-                        alpha = (tier.highlightAlpha + liveFocusProgress * 0.42f + energy * 0.14f).coerceAtMost(0.94f),
+                        width = tier.highlightWidth + (0.75.dp * fp),
+                        blurRadius = 0.9.dp,
+                        alpha = (tier.highlightAlpha + fp * 0.40f).coerceAtMost(0.92f),
                         style = HighlightStyle.Ambient
                     )
                 },
                 shadow = {
-                    val energy = focusState?.deformationEnergy ?: 0f
-                    val lift = 1f - livePressProgress * 0.45f
+                    val fp = focusState?.focusProgress ?: staticFocusFactor
+                    val pp = focusState?.pressProgress ?: if (isPressed) 1f else 0f
+                    val lift = 1f - pp * 0.45f
                     Shadow(
-                        radius = 16.dp + (12.dp * liveFocusProgress * lift),
+                        radius = 14.dp + (10.dp * fp * lift),
                         color = Color.Black.copy(
-                            alpha = (tier.shadowAlpha + liveFocusProgress * 0.22f * lift + energy * 0.03f).coerceAtMost(0.36f)
+                            alpha = (tier.shadowAlpha + fp * 0.20f * lift).coerceAtMost(0.32f)
                         )
                     )
                 },
                 onDrawSurface = {
+                    val fp = focusState?.focusProgress ?: staticFocusFactor
+                    val pp = focusState?.pressProgress ?: if (isPressed) 1f else 0f
                     val energy = focusState?.deformationEnergy ?: 0f
                     // Elevated glass luminance on focus while keeping full AGSL transparency
                     drawRect(
                         Color.White.copy(
-                            alpha = tier.surfaceVeilAlpha + liveFocusProgress * 0.11f + livePressProgress * 0.05f + energy * 0.025f
+                            alpha = tier.surfaceVeilAlpha + fp * 0.11f + pp * 0.05f + energy * 0.025f
                         )
                     )
 
@@ -224,9 +225,9 @@ fun LiquidGlassSurface(
                         brush = Brush.radialGradient(
                             colors = listOf(
                                 Color.White.copy(
-                                    alpha = (tier.specularAlpha + liveFocusProgress * 0.12f + energy * 0.06f).coerceAtMost(0.32f)
+                                    alpha = (tier.specularAlpha + fp * 0.12f + energy * 0.06f).coerceAtMost(0.32f)
                                 ),
-                                ambientColor.copy(alpha = tier.ambientBleedAlpha + liveFocusProgress * 0.03f),
+                                ambientColor.copy(alpha = tier.ambientBleedAlpha + fp * 0.03f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * centerFrac.x, size.height * centerFrac.y),
@@ -243,15 +244,15 @@ fun LiquidGlassSurface(
                             style = TvFocusSurfaceStyle.GLASS,
                             drawSheen = false
                         )
-                    } else if (liveFocusProgress > 0.02f) {
+                    } else if (fp > 0.02f) {
                         val rimWidthPx = TvFocusTokens.RIM_WIDTH.toPx()
                         val rawR = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
                         val inset = rimWidthPx * 0.5f
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.92f * liveFocusProgress),
-                                    Color.White.copy(alpha = 0.62f * liveFocusProgress)
+                                    Color.White.copy(alpha = 0.92f * fp),
+                                    Color.White.copy(alpha = 0.62f * fp)
                                 )
                             ),
                             topLeft = Offset(inset, inset),
@@ -267,9 +268,8 @@ fun LiquidGlassSurface(
             )
     } else {
         // Graceful fallback for local non-sampled elements (e.g., Hero inner pills) or Android < 12
-        val activeShape = focusState?.morphedShape(cornerRadius) ?: baseShape
         Modifier
-            .zIndex(if (liveFocusProgress > 0.05f) 12f * liveFocusProgress else 0f)
+            .zIndex(if (isFocused || isPressed) 12f else 0f)
             .then(
                 if (focusState != null) {
                     Modifier.graphicsLayer { focusState.applyToGraphicsLayer(this) }
@@ -278,10 +278,12 @@ fun LiquidGlassSurface(
                 }
             )
             .drawBehind {
+                val fp = focusState?.focusProgress ?: staticFocusFactor
+                val pp = focusState?.pressProgress ?: if (isPressed) 1f else 0f
                 drawTvFocusBackdropHalo(
                     cornerRadius = cornerRadius,
-                    focusProgress = liveFocusProgress,
-                    pressProgress = livePressProgress,
+                    focusProgress = fp,
+                    pressProgress = pp,
                     energy = focusState?.deformationEnergy ?: 0f,
                     style = TvFocusSurfaceStyle.GLASS
                 )
@@ -297,21 +299,23 @@ fun LiquidGlassSurface(
                     )
                 }
             }
-            .clip(activeShape)
+            .clip(baseShape)
             .drawBehind {
                 val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
                 val cr = CornerRadius(r, r)
+                val fp = focusState?.focusProgress ?: staticFocusFactor
+                val pp = focusState?.pressProgress ?: if (isPressed) 1f else 0f
                 val energy = focusState?.deformationEnergy ?: 0f
                 val centerFrac = focusState?.highlightCenterFraction() ?: Offset(0.24f, -0.14f)
                 drawRoundRect(
-                    color = Color(0xFF1A1E28).copy(alpha = 0.36f + liveFocusProgress * 0.12f),
+                    color = Color(0xFF1A1E28).copy(alpha = 0.36f + fp * 0.12f),
                     cornerRadius = cr
                 )
                 drawRoundRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.11f + liveFocusProgress * 0.13f + livePressProgress * 0.05f + energy * 0.05f),
-                            ambientColor.copy(alpha = 0.06f + liveFocusProgress * 0.03f),
+                            Color.White.copy(alpha = 0.11f + fp * 0.13f + pp * 0.05f + energy * 0.05f),
+                            ambientColor.copy(alpha = 0.06f + fp * 0.03f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * centerFrac.x, size.height * centerFrac.y),

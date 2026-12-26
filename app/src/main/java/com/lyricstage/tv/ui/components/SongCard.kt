@@ -78,7 +78,7 @@ fun SongCard(
     Column(
         modifier = modifier
             .width(166.dp)
-            .zIndex(if (focusState.focusProgress > 0.05f) 12f * focusState.focusProgress else 0f)
+            .zIndex(if (isFocused) 12f else 0f)
             .graphicsLayer {
                 focusState.applyToGraphicsLayer(this)
             }
@@ -205,9 +205,11 @@ fun SongListRow(
             )
             .clip(RoundedCornerShape(14.dp))
             .background(
-                Color.White.copy(
-                    alpha = (if (isCurrent) 0.08f else 0.035f) + focusState.focusProgress * 0.12f
-                )
+                when {
+                    isFocused -> Color.White.copy(alpha = 0.16f)
+                    isCurrent -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.White.copy(alpha = 0.035f)
+                }
             )
             .clickable(
                 interactionSource = interactionSource,

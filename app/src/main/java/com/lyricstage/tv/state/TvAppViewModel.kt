@@ -56,7 +56,6 @@ data class TvUiState(
     val activeLyricIndex: Int = -1,
     val isPlaying: Boolean = false,
     val isTrial: Boolean = false,
-    val currentTimeMs: Long = 0L,
     val durationMs: Long = 0L,
     val playMode: PlayMode = PlayMode.LIST,
     val showTranslation: Boolean = true,
@@ -83,6 +82,10 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     private val updater = AppUpdater(application)
     private val _uiState = MutableStateFlow(TvUiState())
     val uiState: StateFlow<TvUiState> = _uiState.asStateFlow()
+
+    /** Isolated playback clock so 25Hz/2Hz ticks NEVER recompose HomeScreen or TopNavBar. */
+    private val _playbackTimeMs = MutableStateFlow(0L)
+    val playbackTimeMs: StateFlow<Long> = _playbackTimeMs.asStateFlow()
 
     val currentVersionName: String get() = updater.currentVersionName()
 
@@ -116,14 +119,21 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             while (isActive) {
                 val state = _uiState.value
-                if (state.currentSong != null) {
+                val inStage = state.activeTab == TvNavTab.STAGE
+                if (state.currentSong != null && state.isPlaying) {
                     val pos = playerController.currentPositionMs()
-                    val idx = findActiveLyricIndex(state.lyrics, pos)
-                    if (pos != state.currentTimeMs || idx != state.activeLyricIndex) {
-                        _uiState.update { it.copy(currentTimeMs = pos, activeLyricIndex = idx) }
+                    if (pos != _playbackTimeMs.value) {
+                        _playbackTimeMs.value = pos
+                    }
+                    if (inStage) {
+                        val idx = findActiveLyricIndex(state.lyrics, pos)
+                        if (idx != state.activeLyricIndex) {
+                            _uiState.update { it.copy(activeLyricIndex = idx) }
+                        }
                     }
                 }
-                delay(32L) // ~30fps smooth word sweep on TV hardware
+                // 40ms (~25fps) only on active Lyric Stage; 500ms on Home/Search for dock bar
+                delay(if (inStage && state.isPlaying) 40L else 500L)
             }
         }
     }
@@ -287,12 +297,12 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     fun playSong(song: SongItem, queueSnapshot: List<SongItem>? = null, openStage: Boolean = false) {
         playJob?.cancel()
         playJob = viewModelScope.launch {
+            _playbackTimeMs.value = 0L
             _uiState.update { state ->
                 state.copy(
                     playQueue = if (!queueSnapshot.isNullOrEmpty()) queueSnapshot else state.playQueue,
                     currentSong = song,
                     durationMs = song.durationMs,
-                    currentTimeMs = 0L,
                     activeLyricIndex = -1,
                     lyrics = emptyList(),
                     loadingLyrics = true,
@@ -358,14 +368,15 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun seekTo(ms: Long) {
         playerController.seekTo(ms)
+        _playbackTimeMs.value = ms
         val idx = findActiveLyricIndex(_uiState.value.lyrics, ms)
-        _uiState.update { it.copy(currentTimeMs = ms, activeLyricIndex = idx) }
+        _uiState.update { it.copy(activeLyricIndex = idx) }
     }
 
     fun seekRelative(deltaMs: Long) {
         val state = _uiState.value
         if (state.currentSong == null || state.durationMs <= 0L) return
-        val target = (state.currentTimeMs + deltaMs).coerceIn(0L, state.durationMs)
+        val target = (_playbackTimeMs.value + deltaMs).coerceIn(0L, state.durationMs)
         seekTo(target)
     }
 

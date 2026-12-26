@@ -310,7 +310,8 @@ private fun UpdatePillButton(
                 when {
                     !enabled -> Color.White.copy(alpha = 0.16f)
                     primary -> Color.White.copy(alpha = if (isFocused) 1.0f else 0.92f)
-                    else -> Color.White.copy(alpha = 0.11f + focusState.focusProgress * 0.16f)
+                    isFocused -> Color.White.copy(alpha = 0.26f)
+                    else -> Color.White.copy(alpha = 0.11f)
                 }
             )
             .clickable(

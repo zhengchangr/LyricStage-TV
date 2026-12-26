@@ -273,7 +273,7 @@ fun GlobalSearchOverlay(
                                                 sheenAlpha = 0.14f
                                             )
                                             .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.14f * clearFocusState.focusProgress))
+                                            .background(if (clearFocused) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                                             .clickable(
                                                 interactionSource = clearInteraction,
                                                 indication = null,
@@ -408,7 +408,7 @@ private fun SpotlightMiniCircleButton(
                 sheenAlpha = 0.16f
             )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f + focusState.focusProgress * 0.16f))
+            .background(Color.White.copy(alpha = if (isFocused) 0.26f else 0.10f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -450,7 +450,7 @@ private fun SpotlightRecentChip(text: String, onClick: () -> Unit) {
                 sheenAlpha = 0.14f
             )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.09f + focusState.focusProgress * 0.15f))
+            .background(Color.White.copy(alpha = if (isFocused) 0.24f else 0.09f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -485,7 +485,7 @@ private fun SpotlightGuessCard(
                 sheenAlpha = 0.14f
             )
             .clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = 0.06f + focusState.focusProgress * 0.12f))
+            .background(Color.White.copy(alpha = if (isFocused) 0.18f else 0.06f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -561,7 +561,7 @@ private fun SpotlightSuggestionRow(
                 sheenAlpha = 0.14f
             )
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.14f * focusState.focusProgress))
+            .background(if (isFocused) Color.White.copy(alpha = 0.15f) else Color.Transparent)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

@@ -33,8 +33,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,7 +73,7 @@ fun TvControlDock(
     isPlaying: Boolean,
     isLoadingAudio: Boolean,
     isTrial: Boolean,
-    currentTimeMs: Long,
+    playbackTimeMsFlow: StateFlow<Long>,
     durationMs: Long,
     playMode: PlayMode,
     showTranslation: Boolean,
@@ -85,10 +87,6 @@ fun TvControlDock(
     onToggleStage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progress = if (durationMs > 0L) {
-        (currentTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-
     val upProps = Modifier.focusProperties {
         if (upFocusRequester != FocusRequester.Default) {
             up = upFocusRequester
@@ -110,40 +108,11 @@ fun TvControlDock(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Ultra-clean progress strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = LyricParser.formatTime(currentTimeMs),
-                        color = Color.White.copy(alpha = 0.66f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.width(34.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.90f))
-                        )
-                    }
-                    Text(
-                        text = LyricParser.formatTime(durationMs),
-                        color = Color.White.copy(alpha = 0.66f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.width(34.dp)
-                    )
-                }
+                // Isolated progress strip so playback ticks never recompose buttons or parent dock
+                DockProgressStrip(
+                    playbackTimeMsFlow = playbackTimeMsFlow,
+                    durationMs = durationMs
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -176,7 +145,7 @@ fun TvControlDock(
                                 sheenAlpha = 0.14f
                             )
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.11f * infoFocusState.focusProgress))
+                            .background(if (infoFocused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable(
                                 enabled = song != null,
                                 interactionSource = infoInteraction,
@@ -307,6 +276,51 @@ fun TvControlDock(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DockProgressStrip(
+    playbackTimeMsFlow: StateFlow<Long>,
+    durationMs: Long
+) {
+    val currentTimeMs by playbackTimeMsFlow.collectAsState()
+    val progress = if (durationMs > 0L) {
+        (currentTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = LyricParser.formatTime(currentTimeMs),
+            color = Color.White.copy(alpha = 0.66f),
+            fontSize = 11.sp,
+            modifier = Modifier.width(34.dp)
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.90f))
+            )
+        }
+        Text(
+            text = LyricParser.formatTime(durationMs),
+            color = Color.White.copy(alpha = 0.66f),
+            fontSize = 11.sp,
+            modifier = Modifier.width(34.dp)
+        )
     }
 }
 

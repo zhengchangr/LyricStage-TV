@@ -42,8 +42,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -89,7 +91,7 @@ fun LyricStageScreen(
     song: SongItem?,
     lines: List<LyricLine>,
     activeIndex: Int,
-    currentTimeMs: Long,
+    playbackTimeMsFlow: StateFlow<Long>,
     isPlaying: Boolean,
     loadingLyrics: Boolean,
     showTranslation: Boolean,
@@ -165,9 +167,11 @@ fun LyricStageScreen(
                                 )
                                 .clip(CircleShape)
                                 .background(
-                                    Color.White.copy(
-                                        alpha = (if (selected) 0.14f else 0f) + modeFocusState.focusProgress * 0.16f
-                                    )
+                                    when {
+                                        isFocused -> Color.White.copy(alpha = 0.26f)
+                                        selected -> Color.White.copy(alpha = 0.14f)
+                                        else -> Color.Transparent
+                                    }
                                 )
                                 .clickable(
                                     interactionSource = interactionSource,
@@ -298,7 +302,7 @@ fun LyricStageScreen(
                             TvLyricList(
                                 lines = lines,
                                 activeIndex = activeIndex,
-                                currentTimeMs = currentTimeMs,
+                                playbackTimeMsFlow = playbackTimeMsFlow,
                                 showTranslation = showTranslation,
                                 glowColor = palette.glow,
                                 onSeekLine = onSeekLine
@@ -365,12 +369,13 @@ private fun CoverPureStage(
 private fun TvLyricList(
     lines: List<LyricLine>,
     activeIndex: Int,
-    currentTimeMs: Long,
+    playbackTimeMsFlow: StateFlow<Long>,
     showTranslation: Boolean,
     glowColor: Color,
     onSeekLine: (LyricLine) -> Unit
 ) {
     val listState = rememberLazyListState()
+    val currentTimeMs by playbackTimeMsFlow.collectAsState()
 
     LaunchedEffect(activeIndex, lines.size) {
         if (activeIndex >= 0 && activeIndex < lines.size) {
@@ -452,7 +457,7 @@ private fun TvLyricRow(
                 sheenAlpha = 0.14f
             )
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.12f * focusState.focusProgress))
+            .background(if (isFocused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

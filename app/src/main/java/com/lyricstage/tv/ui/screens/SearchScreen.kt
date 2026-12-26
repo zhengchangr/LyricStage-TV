@@ -125,7 +125,8 @@ fun SearchScreen(
                                     .background(
                                         when {
                                             active -> Color.White.copy(alpha = if (focused) 1.0f else 0.94f)
-                                            else -> Color.White.copy(alpha = 0.07f + chipFocusState.focusProgress * 0.15f)
+                                            focused -> Color.White.copy(alpha = 0.22f)
+                                            else -> Color.White.copy(alpha = 0.07f)
                                         }
                                     )
                                     .clickable(
