@@ -2,6 +2,7 @@ package com.lyricstage.tv
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.SoundEffectConstants
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.isSoundEffectsEnabled = true
 
         setContent {
             LyricStageTvRoot(viewModel = viewModel)
@@ -69,13 +71,32 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Non-blocking capture of real D-Pad direction for Apple TV liquid focus physics
+        // Non-blocking capture of real D-Pad direction + native Android TV / Xiaomi TV system navigation sounds
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> TvFocusDirectionBus.record(TvMoveDirection.LEFT)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> TvFocusDirectionBus.record(TvMoveDirection.RIGHT)
-                KeyEvent.KEYCODE_DPAD_UP -> TvFocusDirectionBus.record(TvMoveDirection.UP)
-                KeyEvent.KEYCODE_DPAD_DOWN -> TvFocusDirectionBus.record(TvMoveDirection.DOWN)
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    TvFocusDirectionBus.record(TvMoveDirection.LEFT)
+                    window.decorView.playSoundEffect(SoundEffectConstants.NAVIGATION_LEFT)
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    TvFocusDirectionBus.record(TvMoveDirection.RIGHT)
+                    window.decorView.playSoundEffect(SoundEffectConstants.NAVIGATION_RIGHT)
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    TvFocusDirectionBus.record(TvMoveDirection.UP)
+                    window.decorView.playSoundEffect(SoundEffectConstants.NAVIGATION_UP)
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    TvFocusDirectionBus.record(TvMoveDirection.DOWN)
+                    window.decorView.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN)
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (event.repeatCount == 0) {
+                        window.decorView.playSoundEffect(SoundEffectConstants.CLICK)
+                    }
+                }
             }
         }
         if (event.action == KeyEvent.ACTION_UP) {
