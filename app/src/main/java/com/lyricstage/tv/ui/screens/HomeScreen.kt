@@ -440,16 +440,62 @@ private fun WidescreenHeroBanner(
             .fillMaxWidth()
             .height(238.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.horizontalGradient(
+    ) {
+        // Refined organic ambient backdrop: smooth multi-stop blue/artwork transition blending into #141416
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF161922),
+                        Color(0xFF141720),
                         deepBase,
-                        primary.copy(alpha = 0.30f)
+                        Color(0xFF13161E)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height)
+                )
+            )
+            val w = size.width
+            val h = size.height
+
+            // Soft artwork ambient halo centered behind the right cover
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to primary.copy(alpha = 0.36f),
+                        0.45f to primary.copy(alpha = 0.16f),
+                        1.0f to Color.Transparent
+                    ),
+                    center = Offset(w * 0.80f, h * 0.48f),
+                    radius = maxOf(w, h) * 0.50f
+                ),
+                radius = maxOf(w, h) * 0.50f,
+                center = Offset(w * 0.80f, h * 0.48f)
+            )
+            // Subtle cool secondary ambient wash across mid-left
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to secondary.copy(alpha = 0.22f),
+                        0.55f to secondary.copy(alpha = 0.08f),
+                        1.0f to Color.Transparent
+                    ),
+                    center = Offset(w * 0.30f, h * 0.72f),
+                    radius = maxOf(w, h) * 0.48f
+                ),
+                radius = maxOf(w, h) * 0.48f,
+                center = Offset(w * 0.30f, h * 0.72f)
+            )
+            // Seamless left readability & edge blending into the dark page canvas
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFF141416).copy(alpha = 0.62f),
+                        0.46f to Color(0xFF141416).copy(alpha = 0.24f),
+                        1.0f to Color(0xFF141416).copy(alpha = 0.14f)
                     )
                 )
             )
-    ) {
+        }
 
         Row(
             modifier = Modifier

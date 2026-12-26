@@ -50,6 +50,10 @@ import com.lyricstage.tv.model.SongItem
 import com.lyricstage.tv.ui.components.SongListRow
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
+import com.lyricstage.tv.ui.theme.LocalLiquidBackdrop
 import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
 import com.lyricstage.tv.ui.theme.TvFocusTokens
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
@@ -72,9 +76,13 @@ fun SearchScreen(
     onSearch: (String) -> Unit,
     onPlaySong: (SongItem, List<SongItem>) -> Unit
 ) {
+    val searchBackdrop = rememberLayerBackdrop()
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(searchBackdrop),
             contentPadding = PaddingValues(top = 166.dp, bottom = 148.dp, start = 48.dp, end = 48.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -172,15 +180,16 @@ fun SearchScreen(
             }
         }
 
-        // Floating Liquid Glass Search Panel (zero-backdrop single-pass for 60fps TV)
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(top = 88.dp, start = 48.dp, end = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        // Floating Liquid Glass Search Panel sampling the live search list beneath it
+        CompositionLocalProvider(LocalLiquidBackdrop provides searchBackdrop) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = 88.dp, start = 48.dp, end = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 var inputFocused by remember { mutableStateOf(false) }
                 val inputFocusState = rememberTvLiquidFocusState(
                     isFocused = inputFocused,
@@ -263,6 +272,7 @@ fun SearchScreen(
                 ) {
                     Text("搜索", color = Color(0xFF141416), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
         }
     }
 }

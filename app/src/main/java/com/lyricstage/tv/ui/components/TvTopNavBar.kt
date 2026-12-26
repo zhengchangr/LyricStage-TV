@@ -265,13 +265,25 @@ private fun HeaderTabItem(
                 sheenAlpha = 0.16f
             )
             .clip(CircleShape)
-            .background(
-                when {
-                    isFocused -> Color.White.copy(alpha = 0.24f)
-                    isActive -> Color.White.copy(alpha = 0.14f)
-                    else -> Color.Transparent
+            .drawBehind {
+                val p = focusState.focusProgress
+                if (isActive || p > 0.01f || focusState.deformationEnergy > 0.02f) {
+                    val peak = (if (isActive) 0.14f else 0f) + p * 0.16f + focusState.deformationEnergy * 0.06f
+                    val center = focusState.highlightCenterFraction()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = peak.coerceAtMost(0.36f)),
+                                Color.White.copy(alpha = peak * 0.48f),
+                                Color.White.copy(alpha = peak * 0.18f)
+                            ),
+                            center = Offset(size.width * center.x, size.height * center.y),
+                            radius = size.width * 0.85f
+                        ),
+                        radius = size.width
+                    )
                 }
-            )
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

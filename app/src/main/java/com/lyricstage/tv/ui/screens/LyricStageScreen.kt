@@ -72,8 +72,12 @@ import com.lyricstage.tv.model.LyricLine
 import com.lyricstage.tv.model.SongItem
 import com.lyricstage.tv.model.StageDisplayMode
 import com.lyricstage.tv.service.ArtworkPalette
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.LocalLiquidBackdrop
 import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
 import com.lyricstage.tv.ui.theme.TvFocusTokens
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
@@ -97,8 +101,16 @@ fun LyricStageScreen(
     onSelectStageMode: (StageDisplayMode) -> Unit,
     onSeekLine: (LyricLine) -> Unit
 ) {
+    val stageBackdrop = rememberLayerBackdrop()
+
     Box(modifier = Modifier.fillMaxSize()) {
-        CinematicTvBackdrop(palette = palette, isPlaying = isPlaying)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(stageBackdrop)
+        ) {
+            CinematicTvBackdrop(palette = palette, isPlaying = isPlaying)
+        }
 
         if (song == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -120,17 +132,18 @@ fun LyricStageScreen(
             return
         }
 
-        // Single-layer Liquid Glass Mode Switcher (lightweight single-pass for 60fps TV)
-        LiquidGlassSurface(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 86.dp, end = 42.dp),
-            tier = GlassTier.FLOATING_PILL,
-            cornerRadius = 999.dp,
-            useBackdropBlur = false,
-            ambientOverride = palette.primary,
-            contentPadding = PaddingValues(4.dp)
-        ) {
+        // Single-layer Liquid Glass Mode Switcher sampling live stage ambient light via AGSL lens
+        CompositionLocalProvider(LocalLiquidBackdrop provides stageBackdrop) {
+            LiquidGlassSurface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 86.dp, end = 42.dp),
+                tier = GlassTier.FLOATING_PILL,
+                cornerRadius = 999.dp,
+                useBackdropBlur = true,
+                ambientOverride = palette.primary,
+                contentPadding = PaddingValues(4.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     StageDisplayMode.entries.forEachIndexed { idx, mode ->
                         val selected = mode == stageMode
@@ -184,6 +197,7 @@ fun LyricStageScreen(
                         }
                     }
                 }
+            }
         }
 
         if (stageMode == StageDisplayMode.COVER) {
