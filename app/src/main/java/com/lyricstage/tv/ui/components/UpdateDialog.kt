@@ -2,6 +2,7 @@ package com.lyricstage.tv.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -28,12 +29,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,25 +63,34 @@ fun UpdateDialog(
     onDownloadAndInstall: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val closeFocusRequester = remember { FocusRequester() }
+    val actionFocusRequester = remember { FocusRequester() }
+    val hasActionButton = (releaseInfo?.hasUpdate == true && !releaseInfo.apkDownloadUrl.isNullOrBlank()) ||
+        (!isChecking && !isDownloading)
+
+    LaunchedEffect(isChecking, isDownloading, hasActionButton) {
+        runCatching {
+            if (hasActionButton) {
+                actionFocusRequester.requestFocus()
+            } else if (!isDownloading) {
+                closeFocusRequester.requestFocus()
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.54f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { if (!isDownloading) onDismiss() }
-            ),
+            .pointerInput(isDownloading) {
+                detectTapGestures { if (!isDownloading) onDismiss() }
+            },
         contentAlignment = Alignment.Center
     ) {
         LiquidGlassSurface(
             modifier = Modifier
                 .width(500.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
+                .pointerInput(Unit) { detectTapGestures {} },
             tier = GlassTier.NAVIGATION,
             cornerRadius = 28.dp,
             contentPadding = PaddingValues(28.dp)
@@ -215,9 +230,17 @@ fun UpdateDialog(
                         UpdatePillButton(
                             text = "关闭",
                             primary = false,
-                            onClick = onDismiss
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .focusRequester(closeFocusRequester)
+                                .focusProperties {
+                                    up = FocusRequester.Cancel
+                                    down = FocusRequester.Cancel
+                                    left = FocusRequester.Cancel
+                                    right = if (hasActionButton) actionFocusRequester else FocusRequester.Cancel
+                                }
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                     }
 
                     if (releaseInfo?.hasUpdate == true && !releaseInfo.apkDownloadUrl.isNullOrBlank()) {
@@ -225,13 +248,29 @@ fun UpdateDialog(
                             text = if (isDownloading) "下载中…" else "立即下载更新",
                             primary = true,
                             enabled = !isDownloading,
-                            onClick = onDownloadAndInstall
+                            onClick = onDownloadAndInstall,
+                            modifier = Modifier
+                                .focusRequester(actionFocusRequester)
+                                .focusProperties {
+                                    up = FocusRequester.Cancel
+                                    down = FocusRequester.Cancel
+                                    right = FocusRequester.Cancel
+                                    left = if (!isDownloading) closeFocusRequester else FocusRequester.Cancel
+                                }
                         )
                     } else if (!isChecking && !isDownloading) {
                         UpdatePillButton(
                             text = "重新检查",
                             primary = true,
-                            onClick = onCheckAgain
+                            onClick = onCheckAgain,
+                            modifier = Modifier
+                                .focusRequester(actionFocusRequester)
+                                .focusProperties {
+                                    up = FocusRequester.Cancel
+                                    down = FocusRequester.Cancel
+                                    right = FocusRequester.Cancel
+                                    left = closeFocusRequester
+                                }
                         )
                     }
                 }
@@ -245,7 +284,8 @@ private fun UpdatePillButton(
     text: String,
     primary: Boolean,
     enabled: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -258,7 +298,7 @@ private fun UpdatePillButton(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .tvFocusVisual(
                 state = focusState,
                 cornerRadius = 999.dp,

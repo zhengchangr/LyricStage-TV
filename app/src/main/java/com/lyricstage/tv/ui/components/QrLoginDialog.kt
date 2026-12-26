@@ -26,12 +26,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +60,13 @@ fun QrLoginDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val refreshRequester = remember { FocusRequester() }
+    val closeRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { refreshRequester.requestFocus() }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -120,8 +131,32 @@ fun QrLoginDialog(
                 Spacer(modifier = Modifier.height(22.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ModalFlatPill(text = "刷新二维码", primary = true, onClick = onRefresh)
-                    ModalFlatPill(text = "关闭", primary = false, onClick = onDismiss)
+                    ModalFlatPill(
+                        text = "刷新二维码",
+                        primary = true,
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .focusRequester(refreshRequester)
+                            .focusProperties {
+                                up = FocusRequester.Cancel
+                                down = FocusRequester.Cancel
+                                left = FocusRequester.Cancel
+                                right = closeRequester
+                            }
+                    )
+                    ModalFlatPill(
+                        text = "关闭",
+                        primary = false,
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .focusRequester(closeRequester)
+                            .focusProperties {
+                                up = FocusRequester.Cancel
+                                down = FocusRequester.Cancel
+                                left = refreshRequester
+                                right = FocusRequester.Cancel
+                            }
+                    )
                 }
             }
         }
@@ -129,7 +164,12 @@ fun QrLoginDialog(
 }
 
 @Composable
-private fun ModalFlatPill(text: String, primary: Boolean, onClick: () -> Unit) {
+private fun ModalFlatPill(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -141,7 +181,7 @@ private fun ModalFlatPill(text: String, primary: Boolean, onClick: () -> Unit) {
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .tvFocusVisual(
                 state = focusState,
                 cornerRadius = 999.dp,
