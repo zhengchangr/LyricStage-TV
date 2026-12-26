@@ -36,8 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.lyricstage.tv.model.StageDisplayMode
 import com.lyricstage.tv.model.TvNavTab
 import com.lyricstage.tv.state.TvAppViewModel
@@ -53,7 +51,6 @@ import com.lyricstage.tv.ui.screens.SearchScreen
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
 import com.lyricstage.tv.ui.theme.LocalAmbientGlassColor
-import com.lyricstage.tv.ui.theme.LocalLiquidBackdrop
 import com.lyricstage.tv.ui.theme.TvFocusDirectionBus
 import com.lyricstage.tv.ui.theme.TvMoveDirection
 
@@ -153,17 +150,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
     val state by viewModel.uiState.collectAsState()
-    val backdrop = rememberLayerBackdrop()
     val contentFocusRequester = remember { FocusRequester() }
     val topNavHomeRequester = remember { FocusRequester() }
-    val baseScale by animateFloatAsState(
-        targetValue = if (state.searchOverlayOpen) 0.988f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium),
-        label = "spotlightBaseScale"
-    )
 
     CompositionLocalProvider(
-        LocalLiquidBackdrop provides backdrop,
         LocalAmbientGlassColor provides state.palette.primary
     ) {
         Box(
@@ -171,13 +161,11 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                 .fillMaxSize()
                 .background(Color(0xFF141416))
         ) {
-            // Live scene layer recorded into GraphicsLayer for real-time AGSL lens refraction & blur
+            // Direct single-pass scene layer (no full-screen offscreen layerBackdrop recording)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .scale(baseScale)
                     .background(Color(0xFF141416))
-                    .layerBackdrop(backdrop)
             ) {
                 when (state.activeTab) {
                     TvNavTab.HOME -> HomeScreen(

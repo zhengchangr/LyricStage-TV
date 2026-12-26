@@ -416,22 +416,13 @@ private fun DockIconButton(
                 sheenAlpha = 0.18f
             )
             .clip(CircleShape)
-            .drawBehind {
-                val p = focusState.focusProgress
-                val baseAlpha = (if (isActive) 0.14f else 0.06f) + p * 0.18f + focusState.deformationEnergy * 0.06f
-                val center = focusState.highlightCenterFraction()
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (baseAlpha * 1.25f).coerceAtMost(0.40f)),
-                            Color.White.copy(alpha = baseAlpha * 0.50f),
-                            Color.White.copy(alpha = baseAlpha * 0.20f)
-                        ),
-                        center = Offset(size.width * center.x, size.height * center.y),
-                        radius = size.width * 0.82f
-                    )
-                )
-            }
+            .background(
+                when {
+                    isFocused -> Color.White.copy(alpha = 0.24f)
+                    isActive -> Color.White.copy(alpha = 0.14f)
+                    else -> Color.White.copy(alpha = 0.06f)
+                }
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
