@@ -77,8 +77,10 @@ import com.lyricstage.tv.ui.components.SongListRow
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassButton
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
-import com.lyricstage.tv.ui.theme.tvLiquidFocusDeform
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 import java.util.Calendar
 
 private data class HeroSlide(
@@ -114,6 +116,8 @@ fun HomeScreen(
     isPlaying: Boolean,
     loadingHome: Boolean,
     loadingRegion: Boolean,
+    contentFocusRequester: FocusRequester = FocusRequester.Default,
+    topNavFocusRequester: FocusRequester = FocusRequester.Default,
     onSelectRegion: (NewSongRegion) -> Unit,
     onPlaySong: (SongItem, List<SongItem>, Boolean) -> Unit,
     onOpenDaily: () -> Unit,
@@ -161,12 +165,13 @@ fun HomeScreen(
         (featuredSongs.ifEmpty { topSongs }).take(12)
     }
 
-    // Explicit TV D-Pad vertical focus chain so the floating bottom control dock
-    // never intercepts Down presses while scrolling through Home sections.
+    // Explicit TV D-Pad vertical focus chain so the floating top nav & bottom dock
+    // never trap focus or skip past songs.
     val heroPlayRequester = remember { FocusRequester() }
     val forYouRequester = remember { FocusRequester() }
     val trendingRequester = remember { FocusRequester() }
     val newReleasesRequester = remember { FocusRequester() }
+    val firstAlbumCardRequester = remember { FocusRequester() }
 
     LaunchedEffect(heroSlides.isNotEmpty()) {
         if (heroSlides.isNotEmpty()) {
@@ -175,6 +180,16 @@ fun HomeScreen(
     }
 
     val scrollState = rememberScrollState()
+    val hasContentRequester = contentFocusRequester != FocusRequester.Default
+    val scrollTargetSection = when {
+        heroSlides.isNotEmpty() && scrollState.value < 220 -> 0
+        forYouCards.isNotEmpty() && scrollState.value < 440 -> 1
+        trendingSongs.isNotEmpty() && scrollState.value < 760 -> 2
+        topSongs.isNotEmpty() -> 3
+        heroSlides.isNotEmpty() -> 0
+        forYouCards.isNotEmpty() -> 1
+        else -> 2
+    }
 
     Column(
         modifier = Modifier
@@ -211,6 +226,8 @@ fun HomeScreen(
                 currentSongId = currentSongId,
                 isPlaying = isPlaying,
                 playButtonRequester = heroPlayRequester,
+                extraPlayFocusRequester = if (hasContentRequester && scrollTargetSection == 0) contentFocusRequester else FocusRequester.Default,
+                upFocusRequester = topNavFocusRequester,
                 downFocusRequester = forYouRequester,
                 onPlaySlide = { slide -> onPlaySong(slide.primarySong, slide.queue, false) },
                 onOpenLyrics = { slide -> onPlaySong(slide.primarySong, slide.queue, true) }
@@ -230,6 +247,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f)
                             .then(if (idx == 0) Modifier.focusRequester(forYouRequester) else Modifier)
+                            .then(if (idx == 0 && hasContentRequester && scrollTargetSection == 1) Modifier.focusRequester(contentFocusRequester) else Modifier)
                             .focusProperties {
                                 up = heroPlayRequester
                                 down = if (trendingSongs.isNotEmpty()) trendingRequester else newReleasesRequester
@@ -272,6 +290,7 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .then(if (rowIdx == 0 && colIdx == 0) Modifier.focusRequester(trendingRequester) else Modifier)
+                                        .then(if (rowIdx == 0 && colIdx == 0 && hasContentRequester && scrollTargetSection == 2) Modifier.focusRequester(contentFocusRequester) else Modifier)
                                         .focusProperties {
                                             if (rowIdx == 0) up = forYouRequester
                                             if (rowIdx == rows.lastIndex) down = newReleasesRequester
@@ -308,10 +327,9 @@ fun HomeScreen(
 
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            .background(Color.White.copy(alpha = 0.06f), CircleShape)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         NewSongRegion.entries.forEachIndexed { idx, region ->
                             RegionSegmentChip(
@@ -348,14 +366,18 @@ fun HomeScreen(
                     if (firstRow.isNotEmpty()) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(18.dp),
-                            contentPadding = PaddingValues(vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
                         ) {
-                            items(firstRow, key = { "nr1_${it.id}" }) { song ->
+                            items(firstRow.size, key = { "nr1_${firstRow[it].id}" }) { index ->
+                                val song = firstRow[index]
                                 SongCard(
                                     song = song,
                                     isCurrent = song.id == currentSongId,
                                     isPlaying = isPlaying,
-                                    onClick = { onPlaySong(song, topSongs, false) }
+                                    onClick = { onPlaySong(song, topSongs, false) },
+                                    modifier = Modifier
+                                        .then(if (index == 0) Modifier.focusRequester(firstAlbumCardRequester) else Modifier)
+                                        .then(if (index == 0 && hasContentRequester && scrollTargetSection == 3) Modifier.focusRequester(contentFocusRequester) else Modifier)
                                 )
                             }
                         }
@@ -363,7 +385,7 @@ fun HomeScreen(
                     if (secondRow.isNotEmpty()) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(18.dp),
-                            contentPadding = PaddingValues(vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
                         ) {
                             items(secondRow, key = { "nr2_${it.id}" }) { song ->
                                 SongCard(
@@ -387,6 +409,8 @@ private fun WidescreenHeroBanner(
     currentSongId: Long?,
     isPlaying: Boolean,
     playButtonRequester: FocusRequester,
+    extraPlayFocusRequester: FocusRequester = FocusRequester.Default,
+    upFocusRequester: FocusRequester = FocusRequester.Default,
     downFocusRequester: FocusRequester,
     onPlaySlide: (HeroSlide) -> Unit,
     onOpenLyrics: (HeroSlide) -> Unit
@@ -532,7 +556,11 @@ private fun WidescreenHeroBanner(
                         onClick = { onPlaySlide(slide) },
                         modifier = Modifier
                             .focusRequester(playButtonRequester)
-                            .focusProperties { down = downFocusRequester }
+                            .then(if (extraPlayFocusRequester != FocusRequester.Default) Modifier.focusRequester(extraPlayFocusRequester) else Modifier)
+                            .focusProperties {
+                                if (upFocusRequester != FocusRequester.Default) up = upFocusRequester
+                                down = downFocusRequester
+                            }
                     )
 
                     LiquidGlassButton(
@@ -540,15 +568,29 @@ private fun WidescreenHeroBanner(
                         tier = GlassTier.FLOATING_PILL,
                         useBackdropBlur = false,
                         ambientOverride = primary,
+                        focusScale = TvFocusTokens.SCALE_STANDARD,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.5.dp),
-                        modifier = Modifier.focusProperties { down = downFocusRequester }
-                    ) {
+                        modifier = Modifier.focusProperties {
+                            if (upFocusRequester != FocusRequester.Default) up = upFocusRequester
+                            down = downFocusRequester
+                        }
+                    ) { isFocused ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Rounded.FormatQuote, contentDescription = null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(16.dp))
-                            Text("进入歌词舞台", color = Color.White.copy(alpha = 0.92f), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Icon(
+                                Icons.Rounded.FormatQuote,
+                                contentDescription = null,
+                                tint = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.88f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "进入歌词舞台",
+                                color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.88f),
+                                fontSize = 13.5.sp,
+                                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium
+                            )
                         }
                     }
 
@@ -582,27 +624,39 @@ private fun WidescreenHeroBanner(
                                 onClick = { selectedIdx = (safeIdx - 1 + slides.size) % slides.size },
                                 useBackdropBlur = false,
                                 ambientOverride = primary,
+                                focusScale = TvFocusTokens.SCALE_COMPACT,
                                 contentPadding = PaddingValues(6.dp),
                                 modifier = Modifier.focusProperties { down = downFocusRequester }
-                            ) {
-                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一个推荐", tint = Color.White, modifier = Modifier.size(18.dp))
+                            ) { isFocused ->
+                                Icon(
+                                    Icons.Rounded.ChevronLeft,
+                                    contentDescription = "上一个推荐",
+                                    tint = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.86f),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
 
                             LiquidGlassButton(
                                 onClick = { selectedIdx = (safeIdx + 1) % slides.size },
                                 useBackdropBlur = false,
                                 ambientOverride = primary,
+                                focusScale = TvFocusTokens.SCALE_COMPACT,
                                 contentPadding = PaddingValues(6.dp),
                                 modifier = Modifier.focusProperties { down = downFocusRequester }
-                            ) {
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = "下一个推荐", tint = Color.White, modifier = Modifier.size(18.dp))
+                            ) { isFocused ->
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = "下一个推荐",
+                                    tint = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.86f),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Elevated album artwork with soft ambient light glow & gentle grounding shadow
+            // Elevated album artwork with soft ambient light glow & unified artwork focus
             Box(
                 modifier = Modifier.size(204.dp),
                 contentAlignment = Alignment.Center
@@ -621,16 +675,40 @@ private fun WidescreenHeroBanner(
                         radius = size.width * 0.62f
                     )
                 }
-                AsyncImage(
-                    model = slide.primarySong.coverUrlSized(512),
-                    contentDescription = slide.title,
-                    contentScale = ContentScale.Crop,
+                val coverInteraction = remember { MutableInteractionSource() }
+                val coverFocused by coverInteraction.collectIsFocusedAsState()
+                val coverPressed by coverInteraction.collectIsPressedAsState()
+                val coverFocusState = rememberTvLiquidFocusState(
+                    isFocused = coverFocused,
+                    isPressed = coverPressed,
+                    focusScale = TvFocusTokens.SCALE_CARD,
+                    maxShiftDp = 5.dp
+                )
+                Box(
                     modifier = Modifier
                         .size(190.dp)
+                        .focusProperties { down = downFocusRequester }
+                        .tvFocusVisual(
+                            state = coverFocusState,
+                            cornerRadius = 18.dp,
+                            style = TvFocusSurfaceStyle.ARTWORK,
+                            sheenAlpha = 0.14f
+                        )
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFF1A1A1E))
-                        .clickable { onPlaySlide(slide) }
-                )
+                        .clickable(
+                            interactionSource = coverInteraction,
+                            indication = null,
+                            onClick = { onPlaySlide(slide) }
+                        )
+                ) {
+                    AsyncImage(
+                        model = slide.primarySong.coverUrlSized(512),
+                        contentDescription = slide.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
@@ -650,15 +728,19 @@ private fun WhitePrimaryCapsuleButton(
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
         isPressed = isPressed,
-        focusScale = 1.045f,
+        focusScale = TvFocusTokens.SCALE_STANDARD,
         maxShiftDp = 4.5.dp
     )
 
     Row(
         modifier = modifier
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.08f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = TvFocusSurfaceStyle.LIGHT_PRIMARY
+            )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (isFocused) 1.0f else 0.93f))
+            .background(Color.White.copy(alpha = if (isFocused) 1.0f else 0.92f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -690,7 +772,7 @@ private fun ForYouEditorialCard(
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
         isPressed = isPressed,
-        focusScale = 1.04f,
+        focusScale = TvFocusTokens.SCALE_CARD,
         horizontalStretchRatio = 0.030f,
         verticalStretchRatio = 0.025f,
         maxShiftDp = 5.dp
@@ -699,12 +781,17 @@ private fun ForYouEditorialCard(
     Box(
         modifier = modifier
             .height(122.dp)
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.09f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 18.dp,
+                style = TvFocusSurfaceStyle.DARK_CARD,
+                sheenAlpha = 0.15f
+            )
             .clip(RoundedCornerShape(18.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        card.accent.copy(alpha = if (isFocused) 0.22f else 0.14f),
+                        card.accent.copy(alpha = 0.14f + focusState.focusProgress * 0.16f),
                         Color(0xFF1C1D22)
                     )
                 )
@@ -760,17 +847,17 @@ private fun ForYouEditorialCard(
                 ) {
                     Text(
                         text = card.tag,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.86f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
+                            .background(Color.White.copy(alpha = if (isFocused) 0.20f else 0.10f))
                             .padding(horizontal = 8.dp, vertical = 2.5.dp)
                     )
                     Text(
                         text = card.badge,
-                        color = Color.White.copy(alpha = 0.56f),
+                        color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.56f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -780,7 +867,7 @@ private fun ForYouEditorialCard(
 
                 Text(
                     text = card.title,
-                    color = Color.White.copy(alpha = 0.96f),
+                    color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.94f),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -791,7 +878,7 @@ private fun ForYouEditorialCard(
 
                 Text(
                     text = card.subtitle,
-                    color = Color.White.copy(alpha = 0.58f),
+                    color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.58f),
                     fontSize = 12.sp,
                     maxLines = 2,
                     lineHeight = 16.sp,
@@ -811,25 +898,31 @@ private fun RegionSegmentChip(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
-        focusScale = 1.045f,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_STANDARD,
         maxShiftDp = 3.5.dp
     )
 
     Text(
         text = label,
-        color = if (isActive) Color(0xFF141416) else Color.White.copy(alpha = if (isFocused) 0.96f else 0.62f),
+        color = if (isActive) Color(0xFF141416) else TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.64f),
         fontSize = 12.5.sp,
         fontWeight = if (isActive || isFocused) FontWeight.SemiBold else FontWeight.Medium,
         modifier = modifier
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.08f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = if (isActive) TvFocusSurfaceStyle.LIGHT_PRIMARY else TvFocusSurfaceStyle.DARK_CARD,
+                sheenAlpha = 0.14f
+            )
             .clip(CircleShape)
             .background(
                 when {
-                    isActive -> Color.White.copy(alpha = 0.94f)
-                    isFocused -> Color.White.copy(alpha = 0.16f)
-                    else -> Color.Transparent
+                    isActive -> Color.White.copy(alpha = if (isFocused) 1.0f else 0.94f)
+                    else -> Color.White.copy(alpha = 0.20f * focusState.focusProgress)
                 }
             )
             .clickable(
@@ -848,17 +941,24 @@ private fun SmallActionPill(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.04f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium),
-        label = "smallPillScale"
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_STANDARD,
+        maxShiftDp = 3.5.dp
     )
 
     Row(
         modifier = Modifier
-            .scale(scale)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = TvFocusSurfaceStyle.GLASS,
+                sheenAlpha = 0.15f
+            )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (isFocused) 0.18f else 0.08f))
+            .background(Color.White.copy(alpha = 0.08f + focusState.focusProgress * 0.14f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -868,8 +968,18 @@ private fun SmallActionPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-        Text(text, color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+        Icon(
+            Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.88f),
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text,
+            color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.88f),
+            fontSize = 12.5.sp,
+            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium
+        )
     }
 }
 

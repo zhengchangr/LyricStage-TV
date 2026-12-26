@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,6 +76,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
 import com.lyricstage.tv.ui.theme.LocalLiquidBackdrop
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
+import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -88,6 +95,7 @@ fun LyricStageScreen(
     showTranslation: Boolean,
     stageMode: StageDisplayMode,
     palette: ArtworkPalette,
+    contentFocusRequester: FocusRequester = FocusRequester.Default,
     onSelectStageMode: (StageDisplayMode) -> Unit,
     onSeekLine: (LyricLine) -> Unit
 ) {
@@ -135,19 +143,31 @@ fun LyricStageScreen(
                 contentPadding = PaddingValues(4.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    StageDisplayMode.entries.forEach { mode ->
+                    StageDisplayMode.entries.forEachIndexed { idx, mode ->
                         val selected = mode == stageMode
                         val interactionSource = remember { MutableInteractionSource() }
                         val isFocused by interactionSource.collectIsFocusedAsState()
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val modeFocusState = rememberTvLiquidFocusState(
+                            isFocused = isFocused,
+                            isPressed = isPressed,
+                            focusScale = TvFocusTokens.SCALE_STANDARD,
+                            maxShiftDp = 3.5.dp
+                        )
                         Row(
                             modifier = Modifier
+                                .then(if (idx == 0 && contentFocusRequester != FocusRequester.Default) Modifier.focusRequester(contentFocusRequester) else Modifier)
+                                .tvFocusVisual(
+                                    state = modeFocusState,
+                                    cornerRadius = 999.dp,
+                                    style = TvFocusSurfaceStyle.GLASS,
+                                    sheenAlpha = 0.16f
+                                )
                                 .clip(CircleShape)
                                 .background(
-                                    when {
-                                        isFocused -> Color.White.copy(alpha = 0.22f)
-                                        selected -> Color.White.copy(alpha = 0.14f)
-                                        else -> Color.Transparent
-                                    }
+                                    Color.White.copy(
+                                        alpha = (if (selected) 0.14f else 0f) + modeFocusState.focusProgress * 0.16f
+                                    )
                                 )
                                 .clickable(
                                     interactionSource = interactionSource,
@@ -161,14 +181,14 @@ fun LyricStageScreen(
                             Icon(
                                 imageVector = if (mode == StageDisplayMode.LYRICS) Icons.Rounded.Lyrics else Icons.Rounded.Album,
                                 contentDescription = null,
-                                tint = if (selected || isFocused) Color.White else Color.White.copy(alpha = 0.65f),
+                                tint = TvFocusTokens.primaryContentColor(isFocused, isActive = selected, defaultAlpha = 0.65f),
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = mode.label,
-                                color = if (selected || isFocused) Color.White else Color.White.copy(alpha = 0.68f),
+                                color = TvFocusTokens.primaryContentColor(isFocused, isActive = selected, defaultAlpha = 0.68f),
                                 fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                fontWeight = if (selected || isFocused) FontWeight.SemiBold else FontWeight.Medium
                             )
                         }
                     }
@@ -393,6 +413,15 @@ private fun TvLyricRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_ROW,
+        horizontalStretchRatio = 0.020f,
+        verticalStretchRatio = 0.022f,
+        maxShiftDp = 4.dp
+    )
 
     val targetAlpha = when {
         isActive || isFocused -> 1.0f
@@ -405,8 +434,8 @@ private fun TvLyricRow(
         animationSpec = tween(durationMillis = 360),
         label = "lyricAlpha"
     )
-    val scale by animateFloatAsState(
-        targetValue = if (isActive) 1.03f else if (isFocused) 1.015f else 0.97f,
+    val baseActiveScale by animateFloatAsState(
+        targetValue = if (isActive && !isFocused) 1.03f else if (isFocused) 1.0f else 0.97f,
         animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMediumLow),
         label = "lyricScale"
     )
@@ -414,10 +443,16 @@ private fun TvLyricRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .scale(scale)
+            .scale(baseActiveScale)
             .alpha(animatedAlpha)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 14.dp,
+                style = TvFocusSurfaceStyle.GLASS,
+                sheenAlpha = 0.14f
+            )
             .clip(RoundedCornerShape(14.dp))
-            .background(if (isFocused) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+            .background(Color.White.copy(alpha = 0.12f * focusState.focusProgress))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

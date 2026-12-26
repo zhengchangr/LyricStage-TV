@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,10 +30,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +54,10 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
 import com.lyricstage.tv.ui.theme.LocalLiquidBackdrop
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
+import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 private val HotKeywords = listOf(
     "周杰伦", "陈奕迅", "林俊杰", "邓紫棋", "毛不易",
@@ -61,6 +71,7 @@ fun SearchScreen(
     loading: Boolean,
     currentSongId: Long?,
     isPlaying: Boolean,
+    contentFocusRequester: FocusRequester = FocusRequester.Default,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onPlaySong: (SongItem, List<SongItem>) -> Unit
@@ -83,23 +94,38 @@ fun SearchScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
                         items(HotKeywords, key = { it }) { word ->
                             val active = query == word
                             val interaction = remember { MutableInteractionSource() }
                             val focused by interaction.collectIsFocusedAsState()
+                            val pressed by interaction.collectIsPressedAsState()
+                            val chipFocusState = rememberTvLiquidFocusState(
+                                isFocused = focused,
+                                isPressed = pressed,
+                                focusScale = TvFocusTokens.SCALE_STANDARD,
+                                maxShiftDp = 3.5.dp
+                            )
                             Text(
                                 text = word,
-                                color = if (active) Color(0xFF141416) else Color.White.copy(alpha = if (focused) 1.0f else 0.80f),
+                                color = if (active) Color(0xFF141416) else TvFocusTokens.primaryContentColor(focused, defaultAlpha = 0.80f),
                                 fontSize = 13.5.sp,
                                 fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Medium,
                                 modifier = Modifier
+                                    .tvFocusVisual(
+                                        state = chipFocusState,
+                                        cornerRadius = 999.dp,
+                                        style = if (active) TvFocusSurfaceStyle.LIGHT_PRIMARY else TvFocusSurfaceStyle.DARK_CARD,
+                                        sheenAlpha = 0.14f
+                                    )
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            active -> Color.White.copy(alpha = 0.94f)
-                                            focused -> Color.White.copy(alpha = 0.18f)
-                                            else -> Color.White.copy(alpha = 0.07f)
+                                            active -> Color.White.copy(alpha = if (focused) 1.0f else 0.94f)
+                                            else -> Color.White.copy(alpha = 0.07f + chipFocusState.focusProgress * 0.15f)
                                         }
                                     )
                                     .clickable(
@@ -163,10 +189,18 @@ fun SearchScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                var inputFocused by remember { mutableStateOf(false) }
+                val inputFocusState = rememberTvLiquidFocusState(
+                    isFocused = inputFocused,
+                    focusScale = 1.02f,
+                    maxShiftDp = 3.dp
+                )
                 LiquidGlassSurface(
                     modifier = Modifier.weight(1f),
                     tier = GlassTier.NAVIGATION,
                     cornerRadius = 999.dp,
+                    isFocused = inputFocused,
+                    focusState = inputFocusState,
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -178,14 +212,14 @@ fun SearchScreen(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.70f),
+                            tint = TvFocusTokens.primaryContentColor(inputFocused, defaultAlpha = 0.70f),
                             modifier = Modifier.size(20.dp)
                         )
                         Box(modifier = Modifier.weight(1f)) {
                             if (query.isEmpty()) {
                                 Text(
                                     text = "输入歌名、歌手或专辑（按确定键调出电视键盘）",
-                                    color = Color.White.copy(alpha = 0.48f),
+                                    color = Color.White.copy(alpha = if (inputFocused) 0.66f else 0.48f),
                                     fontSize = 15.sp
                                 )
                             }
@@ -201,7 +235,10 @@ fun SearchScreen(
                                 ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (contentFocusRequester != FocusRequester.Default) Modifier.focusRequester(contentFocusRequester) else Modifier)
+                                    .onFocusChanged { inputFocused = it.isFocused }
                             )
                         }
                     }
@@ -209,8 +246,20 @@ fun SearchScreen(
 
                 val btnInteraction = remember { MutableInteractionSource() }
                 val btnFocused by btnInteraction.collectIsFocusedAsState()
+                val btnPressed by btnInteraction.collectIsPressedAsState()
+                val btnFocusState = rememberTvLiquidFocusState(
+                    isFocused = btnFocused,
+                    isPressed = btnPressed,
+                    focusScale = TvFocusTokens.SCALE_STANDARD,
+                    maxShiftDp = 4.dp
+                )
                 Box(
                     modifier = Modifier
+                        .tvFocusVisual(
+                            state = btnFocusState,
+                            cornerRadius = 999.dp,
+                            style = TvFocusSurfaceStyle.LIGHT_PRIMARY
+                        )
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = if (btnFocused) 1.0f else 0.92f))
                         .clickable(

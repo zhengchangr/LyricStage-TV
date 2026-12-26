@@ -1,8 +1,5 @@
 package com.lyricstage.tv.ui.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,7 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,12 +56,14 @@ import com.lyricstage.tv.model.SongItem
 import com.lyricstage.tv.service.LyricParser
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
-import androidx.compose.ui.graphics.graphicsLayer
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 /**
  * Tier 2 Control Dock: ultra-clear Liquid Glass that lets scrolling album art
- * and ambient scene colors naturally blur and bleed through.
+ * and ambient scene colors naturally blur and bleed through, with unified 10ft TV focus feedback.
  */
 @Composable
 fun TvControlDock(
@@ -76,6 +76,7 @@ fun TvControlDock(
     playMode: PlayMode,
     showTranslation: Boolean,
     inStage: Boolean,
+    upFocusRequester: FocusRequester = FocusRequester.Default,
     onTogglePlay: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -87,6 +88,12 @@ fun TvControlDock(
     val progress = if (durationMs > 0L) {
         (currentTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
+
+    val upProps = Modifier.focusProperties {
+        if (upFocusRequester != FocusRequester.Default) {
+            up = upFocusRequester
+        }
+    }
 
     Box(
         modifier = modifier
@@ -111,7 +118,7 @@ fun TvControlDock(
                 ) {
                     Text(
                         text = LyricParser.formatTime(currentTimeMs),
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = Color.White.copy(alpha = 0.66f),
                         fontSize = 11.sp,
                         modifier = Modifier.width(34.dp)
                     )
@@ -132,7 +139,7 @@ fun TvControlDock(
                     }
                     Text(
                         text = LyricParser.formatTime(durationMs),
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = Color.White.copy(alpha = 0.66f),
                         fontSize = 11.sp,
                         modifier = Modifier.width(34.dp)
                     )
@@ -144,13 +151,39 @@ fun TvControlDock(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left: Song info
+                    // Left: Song info / Lyric Stage entry with unified TV focus feedback
+                    val infoInteraction = remember { MutableInteractionSource() }
+                    val infoFocused by infoInteraction.collectIsFocusedAsState()
+                    val infoPressed by infoInteraction.collectIsPressedAsState()
+                    val infoFocusState = rememberTvLiquidFocusState(
+                        isFocused = infoFocused,
+                        isPressed = infoPressed,
+                        focusScale = TvFocusTokens.SCALE_ROW,
+                        horizontalStretchRatio = 0.024f,
+                        verticalStretchRatio = 0.022f,
+                        maxShiftDp = 3.5.dp
+                    )
+
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = song != null, onClick = onToggleStage)
-                            .padding(end = 8.dp),
+                            .padding(end = 12.dp)
+                            .then(upProps)
+                            .tvFocusVisual(
+                                state = infoFocusState,
+                                cornerRadius = 14.dp,
+                                style = TvFocusSurfaceStyle.GLASS,
+                                sheenAlpha = 0.14f
+                            )
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.11f * infoFocusState.focusProgress))
+                            .clickable(
+                                enabled = song != null,
+                                interactionSource = infoInteraction,
+                                indication = null,
+                                onClick = onToggleStage
+                            )
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (song != null) {
@@ -171,7 +204,7 @@ fun TvControlDock(
                                 ) {
                                     Text(
                                         text = song.name,
-                                        color = Color.White.copy(alpha = 0.96f),
+                                        color = TvFocusTokens.primaryContentColor(infoFocused, defaultAlpha = 0.94f),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -192,7 +225,7 @@ fun TvControlDock(
                                 }
                                 Text(
                                     text = song.artists,
-                                    color = Color.White.copy(alpha = 0.62f),
+                                    color = TvFocusTokens.secondaryContentColor(infoFocused, defaultAlpha = 0.62f),
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -210,7 +243,7 @@ fun TvControlDock(
                     // Center: Transport Controls (no nested glass)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val modeIcon = when (playMode) {
                             PlayMode.LIST -> Icons.Rounded.Repeat
@@ -221,27 +254,31 @@ fun TvControlDock(
                             icon = modeIcon,
                             contentDescription = playMode.label,
                             isActive = playMode != PlayMode.LIST,
-                            onClick = onCyclePlayMode
+                            onClick = onCyclePlayMode,
+                            modifier = upProps
                         )
 
                         DockIconButton(
                             icon = Icons.Rounded.SkipPrevious,
                             contentDescription = "上一首",
                             iconSize = 22,
-                            onClick = onPrev
+                            onClick = onPrev,
+                            modifier = upProps
                         )
 
                         PrimaryPlayPauseCircle(
                             isPlaying = isPlaying,
                             isLoading = isLoadingAudio,
-                            onClick = onTogglePlay
+                            onClick = onTogglePlay,
+                            modifier = upProps
                         )
 
                         DockIconButton(
                             icon = Icons.Rounded.SkipNext,
                             contentDescription = "下一首",
                             iconSize = 22,
-                            onClick = onNext
+                            onClick = onNext,
+                            modifier = upProps
                         )
                     }
 
@@ -255,14 +292,16 @@ fun TvControlDock(
                             icon = Icons.Rounded.FormatQuote,
                             contentDescription = if (inStage) "返回曲库" else "展开歌词",
                             isActive = inStage,
-                            onClick = onToggleStage
+                            onClick = onToggleStage,
+                            modifier = upProps
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         DockIconButton(
                             icon = Icons.Rounded.Translate,
                             contentDescription = "切换歌词翻译",
                             isActive = showTranslation,
-                            onClick = onToggleTranslation
+                            onClick = onToggleTranslation,
+                            modifier = upProps
                         )
                     }
                 }
@@ -275,7 +314,8 @@ fun TvControlDock(
 private fun PrimaryPlayPauseCircle(
     isPlaying: Boolean,
     isLoading: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -284,35 +324,24 @@ private fun PrimaryPlayPauseCircle(
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
         isPressed = isPressed,
-        focusScale = 1.055f,
+        focusScale = TvFocusTokens.SCALE_COMPACT,
         maxShiftDp = 4.dp
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(44.dp)
-            .graphicsLayer { focusState.applyToGraphicsLayer(this) }
-            .drawBehind {
-                // Soft luminous aura separating the primary play orb from the glass dock surface
-                val center = focusState.highlightCenterFraction()
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (if (isFocused) 0.28f else 0.14f) + focusState.deformationEnergy * 0.08f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * (0.5f + (center.x - 0.5f) * 0.35f), size.height * 0.5f),
-                        radius = size.width * 0.85f
-                    ),
-                    radius = size.width * 0.85f
-                )
-            }
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = TvFocusSurfaceStyle.LIGHT_PRIMARY
+            )
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (isFocused) 1.0f else 0.96f),
-                        Color(0xFFEAECEF).copy(alpha = if (isFocused) 0.96f else 0.88f)
+                        Color.White.copy(alpha = if (isFocused) 1.0f else 0.94f),
+                        Color(0xFFEAECEF).copy(alpha = if (isFocused) 0.98f else 0.86f)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(44f, 44f)
@@ -348,7 +377,8 @@ private fun DockIconButton(
     contentDescription: String,
     isActive: Boolean = false,
     iconSize: Int = 18,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -357,32 +387,34 @@ private fun DockIconButton(
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
         isPressed = isPressed,
-        focusScale = 1.055f,
+        focusScale = TvFocusTokens.SCALE_COMPACT,
         maxShiftDp = 3.5.dp
     )
 
-    // Independent subtle optical glass orb layer with directional liquid deformation
+    // Independent translucent optical glass orb with unified directional liquid focus rim
     Box(
-        modifier = Modifier
-            .size(34.dp)
-            .graphicsLayer { focusState.applyToGraphicsLayer(this) }
+        modifier = modifier
+            .size(36.dp)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = TvFocusSurfaceStyle.GLASS,
+                sheenAlpha = 0.18f
+            )
             .clip(CircleShape)
             .drawBehind {
-                val baseAlpha = when {
-                    isFocused -> 0.22f
-                    isActive -> 0.14f
-                    else -> 0.06f
-                } + focusState.deformationEnergy * 0.08f
+                val p = focusState.focusProgress
+                val baseAlpha = (if (isActive) 0.14f else 0.06f) + p * 0.18f + focusState.deformationEnergy * 0.06f
                 val center = focusState.highlightCenterFraction()
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = (baseAlpha * 1.25f).coerceAtMost(0.36f)),
-                            Color.White.copy(alpha = baseAlpha * 0.45f),
-                            Color.White.copy(alpha = baseAlpha * 0.18f)
+                            Color.White.copy(alpha = (baseAlpha * 1.25f).coerceAtMost(0.40f)),
+                            Color.White.copy(alpha = baseAlpha * 0.50f),
+                            Color.White.copy(alpha = baseAlpha * 0.20f)
                         ),
                         center = Offset(size.width * center.x, size.height * center.y),
-                        radius = size.width * 0.80f
+                        radius = size.width * 0.82f
                     )
                 )
             }
@@ -396,7 +428,7 @@ private fun DockIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isActive || isFocused) Color.White else Color.White.copy(alpha = 0.72f),
+            tint = TvFocusTokens.primaryContentColor(isFocused, isActive = isActive, defaultAlpha = 0.72f),
             modifier = Modifier.size(iconSize.dp)
         )
     }

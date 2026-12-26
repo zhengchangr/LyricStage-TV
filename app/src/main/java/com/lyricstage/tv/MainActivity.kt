@@ -29,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,6 +133,8 @@ class MainActivity : ComponentActivity() {
 private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
     val state by viewModel.uiState.collectAsState()
     val backdrop = rememberLayerBackdrop()
+    val contentFocusRequester = remember { FocusRequester() }
+    val topNavHomeRequester = remember { FocusRequester() }
     val baseScale by animateFloatAsState(
         targetValue = if (state.searchOverlayOpen) 0.988f else 1.0f,
         animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium),
@@ -165,6 +169,8 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                         isPlaying = state.isPlaying,
                         loadingHome = state.loadingHome,
                         loadingRegion = state.loadingRegion,
+                        contentFocusRequester = contentFocusRequester,
+                        topNavFocusRequester = topNavHomeRequester,
                         onSelectRegion = viewModel::selectRegion,
                         onPlaySong = { song, queue, openStage ->
                             if (state.currentSong?.id == song.id && !openStage) {
@@ -183,6 +189,7 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                         dailySongs = state.dailySongs,
                         currentSongId = state.currentSong?.id,
                         isPlaying = state.isPlaying,
+                        contentFocusRequester = contentFocusRequester,
                         onPlaySong = { song, queue -> viewModel.playSong(song, queue) },
                         onOpenLogin = viewModel::openLoginDialog
                     )
@@ -193,6 +200,7 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                         loading = state.loadingSearch,
                         currentSongId = state.currentSong?.id,
                         isPlaying = state.isPlaying,
+                        contentFocusRequester = contentFocusRequester,
                         onQueryChange = viewModel::updateSearchQuery,
                         onSearch = viewModel::executeSearch,
                         onPlaySong = { song, queue -> viewModel.playSong(song, queue) }
@@ -208,6 +216,7 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                         showTranslation = state.showTranslation,
                         stageMode = state.stageMode,
                         palette = state.palette,
+                        contentFocusRequester = contentFocusRequester,
                         onSelectStageMode = viewModel::setStageMode,
                         onSeekLine = viewModel::seekToLine
                     )
@@ -219,6 +228,8 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                 activeTab = state.activeTab,
                 user = state.user,
                 hasUpdate = state.latestRelease?.hasUpdate == true,
+                homeTabFocusRequester = topNavHomeRequester,
+                downFocusRequester = contentFocusRequester,
                 onSelectTab = { tab ->
                     if (tab == TvNavTab.SEARCH) {
                         viewModel.openSearchOverlay()
@@ -253,6 +264,7 @@ private fun LyricStageTvRoot(viewModel: TvAppViewModel) {
                     playMode = state.playMode,
                     showTranslation = state.showTranslation,
                     inStage = state.activeTab == TvNavTab.STAGE,
+                    upFocusRequester = contentFocusRequester,
                     onTogglePlay = viewModel::togglePlay,
                     onPrev = viewModel::prevTrack,
                     onNext = viewModel::nextTrack,

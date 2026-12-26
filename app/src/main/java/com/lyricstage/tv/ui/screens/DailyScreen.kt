@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,6 +41,10 @@ import androidx.compose.ui.unit.sp
 import com.lyricstage.tv.model.SongItem
 import com.lyricstage.tv.model.UserProfile
 import com.lyricstage.tv.ui.components.SongListRow
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
+import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 @Composable
 fun DailyScreen(
@@ -45,6 +52,7 @@ fun DailyScreen(
     dailySongs: List<SongItem>,
     currentSongId: Long?,
     isPlaying: Boolean,
+    contentFocusRequester: FocusRequester = FocusRequester.Default,
     onPlaySong: (SongItem, List<SongItem>) -> Unit,
     onOpenLogin: () -> Unit
 ) {
@@ -79,8 +87,21 @@ fun DailyScreen(
                 Spacer(modifier = Modifier.height(22.dp))
                 val interactionSource = remember { MutableInteractionSource() }
                 val isFocused by interactionSource.collectIsFocusedAsState()
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val focusState = rememberTvLiquidFocusState(
+                    isFocused = isFocused,
+                    isPressed = isPressed,
+                    focusScale = TvFocusTokens.SCALE_STANDARD,
+                    maxShiftDp = 4.dp
+                )
                 Row(
                     modifier = Modifier
+                        .then(if (contentFocusRequester != FocusRequester.Default) Modifier.focusRequester(contentFocusRequester) else Modifier)
+                        .tvFocusVisual(
+                            state = focusState,
+                            cornerRadius = 999.dp,
+                            style = TvFocusSurfaceStyle.LIGHT_PRIMARY
+                        )
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = if (isFocused) 1.0f else 0.92f))
                         .clickable(
@@ -130,8 +151,20 @@ fun DailyScreen(
                 if (dailySongs.isNotEmpty()) {
                     val interactionSource = remember { MutableInteractionSource() }
                     val isFocused by interactionSource.collectIsFocusedAsState()
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val focusState = rememberTvLiquidFocusState(
+                        isFocused = isFocused,
+                        isPressed = isPressed,
+                        focusScale = TvFocusTokens.SCALE_STANDARD,
+                        maxShiftDp = 4.dp
+                    )
                     Row(
                         modifier = Modifier
+                            .tvFocusVisual(
+                                state = focusState,
+                                cornerRadius = 999.dp,
+                                style = TvFocusSurfaceStyle.LIGHT_PRIMARY
+                            )
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = if (isFocused) 1.0f else 0.92f))
                             .clickable(
@@ -156,7 +189,12 @@ fun DailyScreen(
                 song = song,
                 isCurrent = song.id == currentSongId,
                 isPlaying = isPlaying,
-                onClick = { onPlaySong(song, dailySongs) }
+                onClick = { onPlaySong(song, dailySongs) },
+                modifier = if (index == 0 && contentFocusRequester != FocusRequester.Default) {
+                    Modifier.focusRequester(contentFocusRequester)
+                } else {
+                    Modifier
+                }
             )
         }
     }

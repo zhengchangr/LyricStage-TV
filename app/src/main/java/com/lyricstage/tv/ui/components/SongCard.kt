@@ -1,10 +1,6 @@
 package com.lyricstage.tv.ui.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -21,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -35,24 +30,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.lyricstage.tv.model.SongItem
 import com.lyricstage.tv.service.LyricParser
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
+import com.lyricstage.tv.ui.theme.drawTvFocusBackdropHalo
+import com.lyricstage.tv.ui.theme.drawTvFocusRimAndSheen
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
-import com.lyricstage.tv.ui.theme.tvLiquidFocusDeform
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 /**
- * Tier 3 Content Card: pure artwork & typography first — no glass frame around the card,
- * only a whisper-thin play indicator badge on focus/playing.
+ * Tier 3 Content Card: pure artwork & typography with Apple TV floating artwork focus frame
+ * (dual-contrast outer dark contour + crisp luminous rim + soft floating shadow).
  */
 @Composable
 fun SongCard(
@@ -69,14 +71,17 @@ fun SongCard(
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
         isPressed = isPressed,
-        focusScale = 1.045f,
+        focusScale = TvFocusTokens.SCALE_CARD,
         maxShiftDp = 5.5.dp
     )
 
     Column(
         modifier = modifier
             .width(166.dp)
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.08f)
+            .zIndex(if (focusState.focusProgress > 0.05f) 12f * focusState.focusProgress else 0f)
+            .graphicsLayer {
+                focusState.applyToGraphicsLayer(this)
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -87,15 +92,26 @@ fun SongCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .drawBehind {
+                    drawTvFocusBackdropHalo(
+                        cornerRadius = 15.dp,
+                        focusProgress = focusState.focusProgress,
+                        pressProgress = focusState.pressProgress,
+                        energy = focusState.deformationEnergy,
+                        style = TvFocusSurfaceStyle.ARTWORK
+                    )
+                }
+                .drawWithContent {
+                    drawContent()
+                    drawTvFocusRimAndSheen(
+                        cornerRadius = 15.dp,
+                        state = focusState,
+                        style = TvFocusSurfaceStyle.ARTWORK,
+                        sheenAlpha = 0.14f
+                    )
+                }
                 .clip(RoundedCornerShape(15.dp))
                 .background(Color(0xFF1F2024))
-                .then(
-                    if (isFocused) {
-                        Modifier.border(1.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(15.dp))
-                    } else {
-                        Modifier
-                    }
-                )
         ) {
             AsyncImage(
                 model = song.coverUrlSized(360),
@@ -104,21 +120,12 @@ fun SongCard(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Subtle optical highlight wash on focus
-            if (isFocused) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.White.copy(alpha = 0.06f))
-                )
-            }
-
             if (isCurrent || isFocused) {
                 LiquidGlassSurface(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
-                        .size(32.dp),
+                        .size(34.dp),
                     tier = GlassTier.FLOATING_PILL,
                     cornerRadius = 999.dp,
                     useBackdropBlur = false,
@@ -128,17 +135,21 @@ fun SongCard(
                         imageVector = if (isCurrent && isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(9.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
             text = song.name,
-            color = if (isCurrent) Color(0xFFFF6B81) else Color.White.copy(alpha = if (isFocused) 1.0f else 0.92f),
+            color = when {
+                isCurrent && isFocused -> Color(0xFFFF8295)
+                isCurrent -> Color(0xFFFF6B81)
+                else -> TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.88f)
+            },
             fontSize = 14.sp,
             fontWeight = if (isCurrent || isFocused) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
@@ -149,7 +160,7 @@ fun SongCard(
 
         Text(
             text = song.artists,
-            color = Color.White.copy(alpha = 0.50f),
+            color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.50f),
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -158,7 +169,7 @@ fun SongCard(
 }
 
 /**
- * Tier 3 Compact Track Row: clean surface wash without glass borders.
+ * Tier 3 Compact Track Row: unified TV D-pad focus rim, floating shadow, and elevated text contrast.
  */
 @Composable
 fun SongListRow(
@@ -177,7 +188,7 @@ fun SongListRow(
     val focusState = rememberTvLiquidFocusState(
         isFocused = isFocused,
         isPressed = isPressed,
-        focusScale = 1.035f,
+        focusScale = TvFocusTokens.SCALE_ROW,
         horizontalStretchRatio = 0.026f,
         verticalStretchRatio = 0.024f,
         maxShiftDp = 4.5.dp
@@ -186,14 +197,17 @@ fun SongListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.07f)
-            .clip(RoundedCornerShape(13.dp))
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 14.dp,
+                style = TvFocusSurfaceStyle.DARK_CARD,
+                sheenAlpha = 0.14f
+            )
+            .clip(RoundedCornerShape(14.dp))
             .background(
-                when {
-                    isFocused -> Color.White.copy(alpha = 0.11f)
-                    isCurrent -> Color.White.copy(alpha = 0.08f)
-                    else -> Color.White.copy(alpha = 0.03f)
-                }
+                Color.White.copy(
+                    alpha = (if (isCurrent) 0.08f else 0.035f) + focusState.focusProgress * 0.12f
+                )
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -207,9 +221,9 @@ fun SongListRow(
         if (showIndex) {
             Text(
                 text = "%02d".format(index + 1),
-                color = if (isCurrent) Color(0xFFFF6B81) else Color.White.copy(alpha = 0.38f),
+                color = if (isCurrent) Color(0xFFFF6B81) else TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.40f),
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
                 modifier = Modifier.width(24.dp)
             )
         }
@@ -230,14 +244,14 @@ fun SongListRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f)),
+                        .background(Color.Black.copy(alpha = 0.34f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (isCurrent && isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -258,7 +272,11 @@ fun SongListRow(
                 }
                 Text(
                     text = song.name,
-                    color = if (isCurrent) Color(0xFFFF6B81) else Color.White.copy(alpha = 0.94f),
+                    color = when {
+                        isCurrent && isFocused -> Color(0xFFFF8295)
+                        isCurrent -> Color(0xFFFF6B81)
+                        else -> TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.90f)
+                    },
                     fontSize = 14.sp,
                     fontWeight = if (isCurrent || isFocused) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
@@ -268,19 +286,19 @@ fun SongListRow(
                 if (song.fee == 1) {
                     Text(
                         text = "VIP",
-                        color = Color.White.copy(alpha = 0.48f),
+                        color = Color.White.copy(alpha = if (isFocused) 0.84f else 0.48f),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .background(Color.White.copy(alpha = if (isFocused) 0.16f else 0.08f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
             }
             Text(
                 text = song.artists,
-                color = Color.White.copy(alpha = 0.50f),
+                color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.50f),
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -290,7 +308,7 @@ fun SongListRow(
         if (song.durationMs > 0) {
             Text(
                 text = LyricParser.formatTime(song.durationMs),
-                color = Color.White.copy(alpha = 0.34f),
+                color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.36f),
                 fontSize = 11.5.sp
             )
         }

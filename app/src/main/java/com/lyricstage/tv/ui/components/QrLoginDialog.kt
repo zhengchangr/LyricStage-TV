@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
+import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 /**
  * Single-layer real-time blurred Liquid Glass modal — internal buttons use clean flat pills
@@ -127,21 +132,27 @@ fun QrLoginDialog(
 private fun ModalFlatPill(text: String, primary: Boolean, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.04f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium),
-        label = "modalBtnScale"
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_STANDARD,
+        maxShiftDp = 3.5.dp
     )
 
     Box(
         modifier = Modifier
-            .scale(scale)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = if (primary) TvFocusSurfaceStyle.LIGHT_PRIMARY else TvFocusSurfaceStyle.GLASS,
+                sheenAlpha = 0.16f
+            )
             .clip(CircleShape)
             .background(
                 when {
                     primary -> Color.White.copy(alpha = if (isFocused) 1.0f else 0.90f)
-                    isFocused -> Color.White.copy(alpha = 0.22f)
-                    else -> Color.White.copy(alpha = 0.11f)
+                    else -> Color.White.copy(alpha = 0.11f + focusState.focusProgress * 0.16f)
                 }
             )
             .clickable(
@@ -153,7 +164,7 @@ private fun ModalFlatPill(text: String, primary: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = text,
-            color = if (primary) Color(0xFF141416) else Color.White,
+            color = if (primary) Color(0xFF141416) else TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.90f),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )

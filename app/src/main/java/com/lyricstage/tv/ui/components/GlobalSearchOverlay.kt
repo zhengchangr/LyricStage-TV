@@ -40,12 +40,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -59,8 +62,10 @@ import coil.compose.AsyncImage
 import com.lyricstage.tv.model.SongItem
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
-import com.lyricstage.tv.ui.theme.tvLiquidFocusDeform
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 /**
  * 1:1 Adaptation of macOS LyricStageNative GlobalSearchOverlay:
@@ -115,9 +120,11 @@ fun GlobalSearchOverlay(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Part 1: Spotlight Search Input Bar
+                var inputFocused by remember { mutableStateOf(false) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(if (inputFocused) Color.White.copy(alpha = 0.08f) else Color.Transparent)
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -125,7 +132,7 @@ fun GlobalSearchOverlay(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.65f),
+                        tint = TvFocusTokens.primaryContentColor(inputFocused, defaultAlpha = 0.65f),
                         modifier = Modifier.size(21.dp)
                     )
 
@@ -133,7 +140,7 @@ fun GlobalSearchOverlay(
                         if (query.isEmpty()) {
                             Text(
                                 text = "搜单曲、歌手、专辑……",
-                                color = Color.White.copy(alpha = 0.42f),
+                                color = Color.White.copy(alpha = if (inputFocused) 0.62f else 0.42f),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -153,6 +160,7 @@ fun GlobalSearchOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(inputFocusRequester)
+                                .onFocusChanged { inputFocused = it.isFocused }
                         )
                     }
 
@@ -249,14 +257,35 @@ fun GlobalSearchOverlay(
                                 }
 
                                 if (recentSearches.isNotEmpty()) {
+                                    val clearInteraction = remember { MutableInteractionSource() }
+                                    val clearFocused by clearInteraction.collectIsFocusedAsState()
+                                    val clearPressed by clearInteraction.collectIsPressedAsState()
+                                    val clearFocusState = rememberTvLiquidFocusState(
+                                        isFocused = clearFocused,
+                                        isPressed = clearPressed,
+                                        focusScale = TvFocusTokens.SCALE_STANDARD,
+                                        maxShiftDp = 3.dp
+                                    )
                                     Text(
                                         text = "清空全部",
-                                        color = Color.White.copy(alpha = 0.52f),
+                                        color = TvFocusTokens.primaryContentColor(clearFocused, defaultAlpha = 0.56f),
                                         fontSize = 11.5.sp,
+                                        fontWeight = if (clearFocused) FontWeight.SemiBold else FontWeight.Medium,
                                         modifier = Modifier
+                                            .tvFocusVisual(
+                                                state = clearFocusState,
+                                                cornerRadius = 999.dp,
+                                                style = TvFocusSurfaceStyle.GLASS,
+                                                sheenAlpha = 0.14f
+                                            )
                                             .clip(CircleShape)
-                                            .clickable(onClick = onClearHistory)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .background(Color.White.copy(alpha = 0.14f * clearFocusState.focusProgress))
+                                            .clickable(
+                                                interactionSource = clearInteraction,
+                                                indication = null,
+                                                onClick = onClearHistory
+                                            )
+                                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
                                     )
                                 }
                             }
@@ -368,14 +397,24 @@ private fun SpotlightMiniCircleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val focusState = rememberTvLiquidFocusState(isFocused = isFocused, isPressed = isPressed, focusScale = 1.06f, maxShiftDp = 3.dp)
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_COMPACT,
+        maxShiftDp = 3.dp
+    )
 
     Box(
         modifier = Modifier
-            .size(28.dp)
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.12f)
+            .size(30.dp)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = TvFocusSurfaceStyle.GLASS,
+                sheenAlpha = 0.16f
+            )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (isFocused) 0.22f else 0.10f))
+            .background(Color.White.copy(alpha = 0.10f + focusState.focusProgress * 0.16f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -386,8 +425,8 @@ private fun SpotlightMiniCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color.White.copy(alpha = if (isFocused) 1.0f else 0.72f),
-            modifier = Modifier.size(14.dp)
+            tint = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.72f),
+            modifier = Modifier.size(15.dp)
         )
     }
 }
@@ -397,17 +436,27 @@ private fun SpotlightRecentChip(text: String, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val focusState = rememberTvLiquidFocusState(isFocused = isFocused, isPressed = isPressed, focusScale = 1.045f, maxShiftDp = 3.5.dp)
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_STANDARD,
+        maxShiftDp = 3.5.dp
+    )
 
     Text(
         text = text,
-        color = Color.White.copy(alpha = if (isFocused) 1.0f else 0.86f),
+        color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.86f),
         fontSize = 12.5.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
         modifier = Modifier
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.10f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = TvFocusSurfaceStyle.DARK_CARD,
+                sheenAlpha = 0.14f
+            )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (isFocused) 0.20f else 0.09f))
+            .background(Color.White.copy(alpha = 0.09f + focusState.focusProgress * 0.15f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -426,13 +475,23 @@ private fun SpotlightGuessCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val focusState = rememberTvLiquidFocusState(isFocused = isFocused, isPressed = isPressed, focusScale = 1.035f, maxShiftDp = 4.dp)
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_ROW,
+        maxShiftDp = 4.dp
+    )
 
     Row(
         modifier = modifier
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.10f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 13.dp,
+                style = TvFocusSurfaceStyle.DARK_CARD,
+                sheenAlpha = 0.14f
+            )
             .clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = if (isFocused) 0.15f else 0.06f))
+            .background(Color.White.copy(alpha = 0.06f + focusState.focusProgress * 0.12f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -455,7 +514,7 @@ private fun SpotlightGuessCard(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = song.name,
-                color = Color.White.copy(alpha = 0.96f),
+                color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.94f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -463,7 +522,7 @@ private fun SpotlightGuessCard(
             )
             Text(
                 text = song.artists,
-                color = Color.White.copy(alpha = 0.56f),
+                color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.56f),
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -472,12 +531,12 @@ private fun SpotlightGuessCard(
 
         Text(
             text = "单曲",
-            color = Color.White.copy(alpha = 0.58f),
+            color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.58f),
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
+                .background(Color.White.copy(alpha = if (isFocused) 0.16f else 0.08f))
                 .padding(horizontal = 7.dp, vertical = 2.5.dp)
         )
     }
@@ -491,14 +550,24 @@ private fun SpotlightSuggestionRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val focusState = rememberTvLiquidFocusState(isFocused = isFocused, isPressed = isPressed, focusScale = 1.025f, maxShiftDp = 3.5.dp)
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_ROW,
+        maxShiftDp = 3.5.dp
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.09f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 12.dp,
+                style = TvFocusSurfaceStyle.DARK_CARD,
+                sheenAlpha = 0.14f
+            )
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isFocused) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .background(Color.White.copy(alpha = 0.14f * focusState.focusProgress))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -521,7 +590,7 @@ private fun SpotlightSuggestionRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = song.name,
-                color = Color.White.copy(alpha = 0.96f),
+                color = TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.94f),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -529,7 +598,7 @@ private fun SpotlightSuggestionRow(
             )
             Text(
                 text = if (song.album.isNotBlank()) "${song.artists} · ${song.album}" else song.artists,
-                color = Color.White.copy(alpha = 0.56f),
+                color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.56f),
                 fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -538,12 +607,12 @@ private fun SpotlightSuggestionRow(
 
         Text(
             text = "单曲",
-            color = Color.White.copy(alpha = 0.56f),
+            color = TvFocusTokens.secondaryContentColor(isFocused, defaultAlpha = 0.56f),
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
+                .background(Color.White.copy(alpha = if (isFocused) 0.16f else 0.08f))
                 .padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }

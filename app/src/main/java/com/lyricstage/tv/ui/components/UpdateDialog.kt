@@ -40,8 +40,10 @@ import androidx.compose.ui.unit.sp
 import com.lyricstage.tv.service.ReleaseInfo
 import com.lyricstage.tv.ui.theme.GlassTier
 import com.lyricstage.tv.ui.theme.LiquidGlassSurface
+import com.lyricstage.tv.ui.theme.TvFocusSurfaceStyle
+import com.lyricstage.tv.ui.theme.TvFocusTokens
 import com.lyricstage.tv.ui.theme.rememberTvLiquidFocusState
-import com.lyricstage.tv.ui.theme.tvLiquidFocusDeform
+import com.lyricstage.tv.ui.theme.tvFocusVisual
 
 @Composable
 fun UpdateDialog(
@@ -248,18 +250,27 @@ private fun UpdatePillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val focusState = rememberTvLiquidFocusState(isFocused = isFocused, isPressed = isPressed, focusScale = 1.045f, maxShiftDp = 3.5.dp)
+    val focusState = rememberTvLiquidFocusState(
+        isFocused = isFocused,
+        isPressed = isPressed,
+        focusScale = TvFocusTokens.SCALE_STANDARD,
+        maxShiftDp = 3.5.dp
+    )
 
     Box(
         modifier = Modifier
-            .tvLiquidFocusDeform(focusState, isFocused = isFocused, sheenAlpha = 0.10f)
+            .tvFocusVisual(
+                state = focusState,
+                cornerRadius = 999.dp,
+                style = if (primary && enabled) TvFocusSurfaceStyle.LIGHT_PRIMARY else TvFocusSurfaceStyle.GLASS,
+                sheenAlpha = 0.16f
+            )
             .clip(CircleShape)
             .background(
                 when {
                     !enabled -> Color.White.copy(alpha = 0.16f)
                     primary -> Color.White.copy(alpha = if (isFocused) 1.0f else 0.92f)
-                    isFocused -> Color.White.copy(alpha = 0.22f)
-                    else -> Color.White.copy(alpha = 0.11f)
+                    else -> Color.White.copy(alpha = 0.11f + focusState.focusProgress * 0.16f)
                 }
             )
             .clickable(
@@ -272,7 +283,7 @@ private fun UpdatePillButton(
     ) {
         Text(
             text = text,
-            color = if (primary && enabled) Color(0xFF141416) else Color.White,
+            color = if (primary && enabled) Color(0xFF141416) else TvFocusTokens.primaryContentColor(isFocused, defaultAlpha = 0.90f),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
